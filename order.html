@@ -1,0 +1,995 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Treaball Eagle – Official Merch Store</title>
+  <style>
+    :root {
+      --navy:   #0b0f1e;
+      --navy2:  #111827;
+      --blue:   #1565c0;
+      --blue2:  #1e88e5;
+      --blue3:  #42a5f5;
+      --orange: #f57c00;
+      --orange2:#ff9800;
+      --orange3:#ffb74d;
+      --white:  #ffffff;
+      --gray:   #b0bec5;
+      --card:   #161d30;
+      --border: #1e2a45;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: var(--navy);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 30px 16px 50px;
+    }
+
+    .header { text-align: center; margin-bottom: 28px; }
+    .logo-wrap { position: relative; display: inline-block; margin-bottom: 14px; }
+    .logo-circle {
+      width: 90px; height: 90px; border-radius: 50%;
+      background: radial-gradient(circle at 40% 40%, var(--blue2), var(--navy));
+      border: 3px solid var(--orange);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 46px;
+      box-shadow: 0 0 24px rgba(245,124,0,0.5), 0 0 60px rgba(21,101,192,0.3);
+    }
+    .logo-glow {
+      position: absolute; inset: -6px; border-radius: 50%;
+      border: 2px solid rgba(245,124,0,0.25);
+      animation: pulse 2.4s ease-in-out infinite;
+    }
+    @keyframes pulse { 0%,100%{opacity:.4;transform:scale(1)} 50%{opacity:1;transform:scale(1.06)} }
+    .team-name {
+      font-size: 26px; font-weight: 900; letter-spacing: 2px; text-transform: uppercase;
+      background: linear-gradient(90deg, var(--orange2), var(--blue3));
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .team-sub { color: var(--gray); font-size: 13px; margin-top: 4px; letter-spacing: 1px; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      box-shadow: 0 8px 40px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,152,0,0.08);
+      padding: 36px 32px;
+      width: 100%; max-width: 1220px;
+    }
+
+    #orderForm { display:grid; grid-template-columns:minmax(0, 1.15fr) minmax(0, 0.85fr); gap:28px; align-items:start; }
+    .order-left, .order-right { min-width:0; }
+    .order-left { padding-right:22px; border-right:1px solid var(--border); }
+    .order-right { display:flex; flex-direction:column; }
+    @media (max-width: 860px) {
+      #orderForm { grid-template-columns:1fr; gap:18px; }
+      .order-left { padding-right:0; border-right:0; border-bottom:1px solid var(--border); padding-bottom:20px; }
+    }
+
+    .section-title {
+      font-size: 11px; font-weight: 700; letter-spacing: 2px;
+      text-transform: uppercase; color: var(--orange2);
+      margin-bottom: 12px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .section-title::after { content:''; flex:1; height:1px; background: linear-gradient(90deg, var(--orange), transparent); }
+
+    label { display:block; font-size:13px; font-weight:600; color:var(--gray); margin-bottom:7px; }
+
+    input[type=text], input[type=tel], input[type=number] {
+      width: 100%; padding: 12px 16px;
+      background: rgba(255,255,255,0.05);
+      border: 1.5px solid var(--border); border-radius: 10px;
+      font-size: 15px; color: var(--white); outline: none; margin-bottom: 18px;
+      transition: border .2s, background .2s;
+    }
+    input::placeholder { color: #4a5568; }
+    input:focus { border-color: var(--orange2); background: rgba(245,124,0,0.07); }
+
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    @media (max-width: 480px) { .row-2 { grid-template-columns: 1fr; } }
+
+    .merch-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(185px, 1fr)); gap:14px; margin-bottom:18px; }
+    .merch-item {
+      border: 2px solid var(--border); border-radius: 14px;
+      background: rgba(255,255,255,0.025); cursor: pointer;
+      overflow: hidden; transition: all .2s; display:flex; flex-direction:column;
+    }
+    .merch-item:hover { border-color: var(--blue2); transform: translateY(-2px); }
+    .merch-item.selected {
+      border-color: var(--orange2);
+      background: rgba(245,124,0,0.12);
+      box-shadow: 0 0 18px rgba(245,124,0,0.25);
+    }
+    .merch-thumb { width:100%; height:140px; background:#0b0f1e; display:flex; align-items:center; justify-content:center; }
+    .merch-thumb img { width:100%; height:100%; object-fit:contain; }
+    .merch-info { padding:12px; flex:1; display:flex; flex-direction:column; }
+    .merch-name { font-size:14px; font-weight:800; color:var(--white); margin-bottom:4px; }
+    .merch-price { font-size:13.5px; font-weight:800; color:var(--orange2); margin-bottom:6px; }
+    .merch-desc { font-size:11.5px; color:var(--gray); line-height:1.4; }
+
+    .config-box {
+      border:1px solid var(--border); border-radius:16px; padding:16px;
+      background:rgba(255,255,255,.025); margin-bottom:22px;
+    }
+    .selected-showcase {
+      display:none; gap:14px; align-items:center;
+      padding-bottom:14px; margin-bottom:14px; border-bottom:1px solid var(--border);
+    }
+    .selected-showcase.visible { display:flex; }
+    .selected-showcase img { width:84px; height:84px; object-fit:contain; border-radius:10px; background:#0b0f1e; flex-shrink:0; }
+
+    .size-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:18px; }
+    .size-btn {
+      padding:10px 0; border:2px solid var(--border); border-radius:10px;
+      background:rgba(255,255,255,.03); font-size:13px; font-weight:700;
+      cursor:pointer; text-align:center; transition:all .2s; color:var(--gray);
+    }
+    .size-btn:hover { border-color:var(--blue3); color:var(--blue3); }
+    .size-btn.selected {
+      background:linear-gradient(135deg, var(--orange), var(--orange2));
+      border-color:var(--orange2); color:var(--white);
+      box-shadow:0 4px 14px rgba(245,124,0,.35);
+    }
+
+    .qty-row { display:flex; align-items:center; gap:10px; margin-bottom:16px; }
+    .qty-btn {
+      width:40px; height:40px; border:2px solid var(--border); border-radius:10px;
+      background:rgba(255,255,255,.05); font-size:20px; cursor:pointer; flex-shrink:0;
+      transition:all .2s; color:var(--white); display:flex; align-items:center; justify-content:center;
+    }
+    .qty-btn:hover { border-color:var(--orange2); color:var(--orange2); }
+    .qty-row input { text-align:center; width:66px; margin-bottom:0; flex-shrink:0; }
+
+    textarea {
+      width:100%; padding:12px 16px;
+      background:rgba(255,255,255,.05);
+      border:1.5px solid var(--border); border-radius:10px;
+      font-size:14px; resize:vertical; outline:none; font-family:inherit;
+      color:var(--white); transition:border .2s; min-height:70px; margin-bottom:14px;
+    }
+    textarea::placeholder { color:#4a5568; }
+    textarea:focus { border-color:var(--orange2); }
+
+    .btn-add-cart {
+      width:100%; padding:13px;
+      background:linear-gradient(135deg, var(--blue), var(--blue2));
+      color:white; border:none; border-radius:12px;
+      font-size:14px; font-weight:800; cursor:pointer;
+      transition:all .2s; letter-spacing:.5px;
+      box-shadow:0 4px 14px rgba(21,101,192,.35);
+    }
+    .btn-add-cart:hover { transform:translateY(-1px); box-shadow:0 6px 20px rgba(21,101,192,.5); }
+
+    .cart-box {
+      border:1px solid rgba(255,152,0,.35); border-radius:14px;
+      padding:16px; margin-bottom:20px; background:rgba(245,124,0,.06);
+    }
+    .cart-empty { text-align:center; padding:18px 10px; color:#90a4ae; font-size:13px; }
+    .cart-item {
+      display:flex; justify-content:space-between; align-items:flex-start; gap:10px;
+      padding:10px 0; border-bottom:1px solid rgba(255,255,255,.08);
+    }
+    .cart-item:last-of-type { border-bottom:none; }
+    .cart-item-title { font-size:13.5px; font-weight:800; color:var(--white); }
+    .cart-item-meta { font-size:11.5px; color:var(--gray); margin-top:2px; line-height:1.4; }
+    .cart-item-right { text-align:right; flex-shrink:0; }
+    .cart-item-subtotal { font-size:13px; font-weight:800; color:var(--orange2); }
+    .cart-item-controls { display:flex; align-items:center; gap:5px; justify-content:flex-end; margin-top:6px; }
+    .mini-btn {
+      padding:2px 8px; border-radius:6px; border:1px solid var(--border);
+      background:rgba(255,255,255,.07); color:var(--white); font-size:12px; font-weight:700; cursor:pointer;
+    }
+    .mini-btn:hover { border-color:var(--orange2); color:var(--orange2); }
+    .mini-btn.del { color:#ef9a9a; border-color:rgba(198,40,40,.35); }
+    .mini-btn.del:hover { background:#c62828; color:#fff; }
+
+    .price-line { display:flex; justify-content:space-between; gap:12px; margin:7px 0; color:var(--gray); font-size:13px; }
+    .price-line.total { border-top:1px solid var(--border); padding-top:11px; margin-top:11px; color:var(--orange3); font-size:18px; font-weight:800; }
+    .price-line strong { color:var(--white); text-align:right; }
+
+    .qr-card { border:1px solid var(--border); border-radius:14px; padding:14px; background:rgba(255,255,255,.03); margin-bottom:20px; text-align:center; }
+    .qr-card img { width:100%; max-height:210px; object-fit:contain; border-radius:10px; background:#0b0f1e; margin-top:8px; }
+    .upload-box { border:1px dashed #40506f; border-radius:12px; padding:14px; margin-bottom:20px; background:rgba(255,255,255,.025); }
+    .upload-box input[type=file] { width:100%; color:var(--gray); font-size:12px; margin-top:8px; }
+    .upload-preview { display:none; width:100%; max-height:190px; object-fit:contain; margin-top:12px; border-radius:10px; background:#0b0f1e; }
+
+    .btn-submit {
+      width:100%; padding:15px;
+      background:linear-gradient(135deg, var(--orange), #e65100);
+      color:white; border:none; border-radius:12px;
+      font-size:16px; font-weight:800; cursor:pointer;
+      transition:opacity .2s, transform .1s, box-shadow .2s;
+      letter-spacing:1px; text-transform:uppercase;
+      box-shadow:0 6px 20px rgba(245,124,0,.4);
+    }
+    .btn-submit:hover { opacity:.92; transform:translateY(-2px); box-shadow:0 10px 28px rgba(245,124,0,.5); }
+    .btn-submit:disabled { opacity:.5; cursor:not-allowed; transform:none; }
+
+    .admin-link { text-align:center; margin-top:20px; font-size:13px; color:#4a5568; }
+    .admin-link a { color:var(--blue3); text-decoration:none; font-weight:600; }
+
+    .spinner {
+      display:inline-block; width:18px; height:18px;
+      border:3px solid rgba(255,255,255,.3);
+      border-top-color:white; border-radius:50%;
+      animation:spin .7s linear infinite; vertical-align:middle; margin-right:8px;
+    }
+    @keyframes spin { to{transform:rotate(360deg)} }
+
+    .toast {
+      position:fixed; bottom:30px; left:50%;
+      transform:translateX(-50%) translateY(80px);
+      background:linear-gradient(135deg, var(--orange), #e65100);
+      color:white; padding:13px 28px; border-radius:50px;
+      font-size:14px; font-weight:700;
+      box-shadow:0 8px 24px rgba(245,124,0,.5);
+      transition:transform .4s cubic-bezier(.34,1.56,.64,1);
+      z-index:999; white-space:nowrap;
+    }
+    .toast.show { transform:translateX(-50%) translateY(0); }
+    .toast.error { background:linear-gradient(135deg,#c0392b,#922b21); }
+
+    .field-error { color:#ff7043; font-size:12px; margin-top:-10px; margin-bottom:10px; }
+    .jersey-hint { font-size:11px; color:#78909c; margin-top:-10px; margin-bottom:12px; }
+  </style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo-wrap">
+    <div class="logo-circle">🦅</div>
+    <div class="logo-glow"></div>
+  </div>
+  <div class="team-name">Treaball Eagle Merch</div>
+  <div class="team-sub">⚡ Mua Nhiều Sản Phẩm Trong Một Lần Đặt</div>
+</div>
+
+<div class="card">
+  <form id="orderForm" novalidate>
+
+    <div class="order-left">
+      <div class="section-title">🛍️ 1. Chọn Mặt Hàng Merch</div>
+      <div class="merch-grid" id="merchGrid">
+        <div style="grid-column:1/-1;text-align:center;padding:30px;color:#78909c">
+          <span class="spinner"></span>Đang tải danh sách sản phẩm...
+        </div>
+      </div>
+      <div id="productErr" class="field-error"></div>
+
+      <div class="config-box">
+        <div class="selected-showcase" id="selectedShowcase">
+          <img id="showcaseImg" alt="Sản phẩm đã chọn"/>
+          <div>
+            <div style="font-size:16px;font-weight:800;color:var(--white)" id="showcaseName"></div>
+            <div style="font-size:14px;font-weight:700;color:var(--orange2);margin:3px 0" id="showcasePrice"></div>
+            <div style="font-size:12.5px;color:var(--gray);line-height:1.45" id="showcaseDesc"></div>
+          </div>
+        </div>
+
+        <div class="row-2" id="optionsRow">
+          <div id="sizeSection" style="display:none">
+            <div class="section-title">📐 Chọn Size *</div>
+            <div class="size-grid" id="sizeGrid">
+              <div class="size-btn" data-size="XS">XS</div>
+              <div class="size-btn" data-size="S">S</div>
+              <div class="size-btn" data-size="M">M</div>
+              <div class="size-btn" data-size="L">L</div>
+              <div class="size-btn" data-size="XL">XL</div>
+              <div class="size-btn" data-size="XXL">XXL</div>
+              <div class="size-btn" data-size="3XL">3XL</div>
+              <div class="size-btn" data-size="4XL">4XL</div>
+            </div>
+            <div id="sizeErr" class="field-error"></div>
+          </div>
+
+          <div id="jerseySection" style="display:none">
+            <div class="section-title">🔢 Số Áo (0–99)</div>
+            <label>Chọn số riêng</label>
+            <input type="number" id="jerseyNumber" placeholder="Vd: 23" min="0" max="99"
+              oninput="this.value=this.value===''?'':Math.min(99,Math.max(0,parseInt(this.value)||0))"/>
+            <div id="jerseyErr" class="field-error"></div>
+            <div class="jersey-hint">Để trống nếu không yêu cầu số</div>
+          </div>
+        </div>
+
+        <label>Số lượng món này</label>
+        <div class="qty-row">
+          <button type="button" class="qty-btn" id="qtyMinus">−</button>
+          <input type="number" id="qty" value="1" min="1" max="99"/>
+          <button type="button" class="qty-btn" id="qtyPlus">+</button>
+          <span style="font-size:13px;color:var(--gray)">chiếc</span>
+        </div>
+
+        <label>Tên in trên áo / Yêu cầu riêng cho món này *</label>
+        <textarea id="itemNote" placeholder="VD: In tên TÍẾN, tay ngắn, giao cùng lớp 11A4..."></textarea>
+        <div id="itemNoteErr" class="field-error"></div>
+
+        <button type="button" class="btn-add-cart" id="addToCartBtn">➕ Thêm Sản Phẩm Vào Giỏ</button>
+      </div>
+
+      <div class="section-title">👤 2. Thông Tin Người Đặt</div>
+      <div class="row-2">
+        <div>
+          <label>Họ và tên *</label>
+          <input type="text" id="name" placeholder="Nguyễn Văn A" autocomplete="off"/>
+          <div id="nameErr" class="field-error"></div>
+        </div>
+        <div>
+          <label>Số điện thoại *</label>
+          <input type="tel" id="phone" placeholder="0901 234 567" autocomplete="off"
+            oninput="this.value=this.value.replace(/[^0-9+]/g,'')"/>
+          <div id="phoneErr" class="field-error"></div>
+        </div>
+      </div>
+
+      <label>Ghi chú chung cho đơn hàng (nếu có)</label>
+      <textarea id="orderNote" placeholder="Ghi chú thêm cho toàn bộ đơn..."></textarea>
+    </div>
+
+    <div class="order-right">
+      <div class="section-title">🛒 3. Giỏ Hàng Của Bạn (<span id="cartCount">0</span>)</div>
+      <div class="cart-box">
+        <div id="cartItemsList">
+          <div class="cart-empty">Chưa có sản phẩm nào trong giỏ. Hãy chọn món bên trái và bấm <strong>"Thêm Sản Phẩm Vào Giỏ"</strong>.</div>
+        </div>
+        <div id="cartErr" class="field-error" style="margin-top:8px"></div>
+        <div class="price-line"><span>Tổng số lượng</span><strong id="totalQtyText">0</strong></div>
+        <div class="price-line total"><span>Tổng thanh toán</span><strong id="totalPriceText">0 ₫</strong></div>
+      </div>
+
+      <div class="section-title">💳 Chuyển Khoản Thanh Toán</div>
+      <div class="qr-card">
+        <p style="color:#ffcc80;font-size:12.5px;line-height:1.5">
+          Nội dung chuyển khoản: <strong>Tên + SĐT</strong>
+        </p>
+        <img id="paymentQrImage" style="display:none" alt="QR Chuyển khoản"/>
+        <div id="qrPlaceholder" style="padding:24px 12px;color:#718096;font-size:12px">
+          Admin chưa cập nhật mã QR chuyển khoản.
+        </div>
+      </div>
+
+      <div class="section-title">📤 Tải Ảnh Xác Nhận Chuyển Khoản *</div>
+      <div class="upload-box">
+        <label for="paymentProof">Ảnh chụp màn hình giao dịch *</label>
+        <input type="file" id="paymentProof" accept="image/png,image/jpeg,image/webp" required/>
+        <div style="color:#718096;font-size:11px;margin-top:6px">Hỗ trợ JPG, PNG, WEBP (tối đa 5 MB).</div>
+        <img id="paymentProofPreview" class="upload-preview" alt="Xem trước ảnh chuyển khoản"/>
+        <div id="proofErr" class="field-error" style="margin:8px 0 0"></div>
+      </div>
+
+      <button type="submit" class="btn-submit" id="submitBtn">🦅 Đặt Mua Ngay</button>
+    </div>
+  </form>
+
+  <div class="admin-link">
+    <a href="admin.html">🔐 Trang Quản Trị Admin</a>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
+
+<script>
+  const firebaseConfig = {
+    apiKey: "AIzaSyDcSKiNkinV0Cuff0IUEtUIY9-JHIOL-0I",
+    authDomain: "treaball.firebaseapp.com",
+    projectId: "treaball",
+    storageBucket: "treaball.firebasestorage.app",
+    messagingSenderId: "22508903074",
+    appId: "1:22508903074:web:d6800a9855673ccf6155fb",
+    measurementId: "G-9TQBQVW94H"
+  };
+  const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(firebaseConfig);
+  const db = app.firestore();
+  const storage = app.storage();
+
+  let products = [];
+  let cart = [];
+  let selectedProduct = null;
+  let selectedSize = '';
+  const money = v => (Number(v) || 0).toLocaleString('vi-VN') + ' ₫';
+
+  db.collection('settings').doc('storefront').onSnapshot(snap => {
+    const data = snap.exists ? (snap.data() || {}) : {};
+    const qrSrc = data.qrImage || data.images?.qr || '';
+    const qrImg = document.getElementById('paymentQrImage');
+    const qrEmpty = document.getElementById('qrPlaceholder');
+    if (qrSrc) {
+      qrImg.src = qrSrc;
+      qrImg.style.display = 'block';
+      qrEmpty.style.display = 'none';
+    } else {
+      qrImg.style.display = 'none';
+      qrEmpty.style.display = 'block';
+    }
+  });
+
+  db.collection('products').orderBy('sortOrder', 'asc').onSnapshot(snap => {
+    products = snap.docs
+      .map(d => ({ id: d.id, ...d.data() }))
+      .filter(p => p.active !== false);
+    renderMerchCatalog();
+    if (selectedProduct) {
+      const updated = products.find(p => p.id === selectedProduct.id);
+      if (updated) selectProduct(updated.id);
+    }
+  }, err => {
+    console.error(err);
+    document.getElementById('merchGrid').innerHTML =
+      `<div style="grid-column:1/-1;color:#ff7043;text-align:center;padding:20px">Không tải được danh sách sản phẩm.</div>`;
+  });
+
+  function renderMerchCatalog() {
+    const grid = document.getElementById('merchGrid');
+    if (!products.length) {
+      grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:28px;color:#78909c">Hiện chưa có mặt hàng nào mở bán.</div>`;
+      return;
+    }
+    grid.innerHTML = products.map(p => `
+      <div class="merch-item ${selectedProduct?.id === p.id ? 'selected' : ''}" onclick="selectProduct('${p.id}')">
+        <div class="merch-thumb">
+          ${p.imageBase64
+            ? `<img src="${p.imageBase64}" alt="${esc(p.name)}"/>`
+            : `<span style="color:#4a5568;font-size:12px">No Image</span>`}
+        </div>
+        <div class="merch-info">
+          <div class="merch-name">${esc(p.name)}</div>
+          <div class="merch-price">${money(p.price)}</div>
+          <div class="merch-desc">${esc(p.description || '')}</div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  const jerseyInput = document.getElementById('jerseyNumber');
+  const jerseyError = document.getElementById('jerseyErr');
+  let jerseyCheckToken = 0;
+  let jerseyIsChecking = false;
+  let jerseyIsDuplicate = false;
+
+  function selectProduct(prodId) {
+    const p = products.find(x => x.id === prodId);
+    if (!p) return;
+    selectedProduct = p;
+    document.getElementById('productErr').textContent = '';
+    renderMerchCatalog();
+
+    const showcase = document.getElementById('selectedShowcase');
+    showcase.classList.add('visible');
+    document.getElementById('showcaseImg').src = p.imageBase64 || '';
+    document.getElementById('showcaseImg').style.display = p.imageBase64 ? 'block' : 'none';
+    document.getElementById('showcaseName').textContent = p.name;
+    document.getElementById('showcasePrice').textContent = money(p.price);
+    document.getElementById('showcaseDesc').textContent = p.description || '';
+
+    const sizeSec = document.getElementById('sizeSection');
+    if (p.hasSize) {
+      sizeSec.style.display = 'block';
+    } else {
+      sizeSec.style.display = 'none';
+      selectedSize = '';
+      document.querySelectorAll('.size-btn').forEach(b => b.classList.remove('selected'));
+      document.getElementById('sizeErr').textContent = '';
+    }
+
+    const jerseySec = document.getElementById('jerseySection');
+    if (p.hasJerseyNumber) {
+      jerseySec.style.display = 'block';
+      validateJerseyNumberLive();
+    } else {
+      jerseySec.style.display = 'none';
+      jerseyInput.value = '';
+      jerseyError.textContent = '';
+      jerseyIsDuplicate = false;
+    }
+  }
+
+  document.querySelectorAll('.size-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.size-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      selectedSize = btn.dataset.size;
+      document.getElementById('sizeErr').textContent = '';
+    });
+  });
+
+  const qtyInput = document.getElementById('qty');
+  document.getElementById('qtyMinus').addEventListener('click', () => {
+    if (parseInt(qtyInput.value, 10) > 1) qtyInput.value = parseInt(qtyInput.value, 10) - 1;
+  });
+  document.getElementById('qtyPlus').addEventListener('click', () => {
+    if (parseInt(qtyInput.value, 10) < 99) qtyInput.value = parseInt(qtyInput.value, 10) + 1;
+  });
+
+  function reservationId(productId, jerseyNum) {
+    return `${productId}_${jerseyNum}`;
+  }
+
+  async function checkJerseyDuplicate(jerseyNum, productId) {
+    if (jerseyNum === null || !productId) return null;
+    const resSnap = await db.collection('jerseyReservations').doc(reservationId(productId, jerseyNum)).get();
+    if (resSnap.exists) {
+      return `Số #${jerseyNum} của sản phẩm này đã có người đặt.`;
+    }
+    const snap = await db.collection('orders')
+      .where('productId', '==', productId)
+      .where('jerseyNumber', '==', jerseyNum)
+      .limit(1).get();
+    return !snap.empty ? `Số #${jerseyNum} của sản phẩm này đã có người đặt.` : null;
+  }
+
+  async function validateJerseyNumberLive() {
+    const token = ++jerseyCheckToken;
+    const raw = jerseyInput.value.trim();
+    jerseyIsDuplicate = false;
+
+    if (raw === '' || !selectedProduct || !selectedProduct.hasJerseyNumber) {
+      jerseyIsChecking = false;
+      jerseyError.textContent = '';
+      return;
+    }
+
+    const num = Number(raw);
+    if (!Number.isInteger(num) || num < 0 || num > 99) {
+      jerseyIsChecking = false;
+      jerseyError.textContent = '⚠ Số áo phải từ 0 đến 99';
+      return;
+    }
+
+    const dupInCart = cart.some(item => item.productId === selectedProduct.id && item.jerseyNumber === num);
+    if (dupInCart) {
+      jerseyIsDuplicate = true;
+      jerseyInput.value = '';
+      jerseyError.textContent = `⚠ Số #${num} đã có trong giỏ hàng của bạn.`;
+      return;
+    }
+
+    jerseyIsChecking = true;
+    jerseyError.textContent = 'Đang kiểm tra số...';
+
+    try {
+      const dupMsg = await checkJerseyDuplicate(num, selectedProduct.id);
+      if (token !== jerseyCheckToken) return;
+      jerseyIsChecking = false;
+      if (dupMsg) {
+        jerseyIsDuplicate = true;
+        jerseyInput.value = '';
+        jerseyError.textContent = '⚠ ' + dupMsg + ' Vui lòng chọn số khác.';
+      } else {
+        jerseyError.textContent = '✓ Số còn trống';
+      }
+    } catch (e) {
+      if (token !== jerseyCheckToken) return;
+      jerseyIsChecking = false;
+      jerseyError.textContent = '⚠ Không kiểm tra được số áo.';
+    }
+  }
+
+  jerseyInput.addEventListener('input', () => {
+    jerseyCheckToken++;
+    jerseyIsDuplicate = false;
+    if (jerseyInput.value.trim() === '') {
+      jerseyError.textContent = '';
+      jerseyIsChecking = false;
+      return;
+    }
+    validateJerseyNumberLive();
+  });
+
+  document.getElementById('addToCartBtn').addEventListener('click', async () => {
+    let ok = true;
+    if (!selectedProduct) {
+      document.getElementById('productErr').textContent = '⚠ Vui lòng chọn một mặt hàng trước';
+      ok = false;
+    }
+    if (selectedProduct && selectedProduct.hasSize && !selectedSize) {
+      document.getElementById('sizeErr').textContent = '⚠ Vui lòng chọn size';
+      ok = false;
+    }
+
+    const itemNoteEl = document.getElementById('itemNote');
+    const itemNoteErrEl = document.getElementById('itemNoteErr');
+    const itemNote = itemNoteEl.value.trim();
+    if (!itemNote) {
+      itemNoteErrEl.textContent = '⚠ Vui lòng nhập tên áo hoặc yêu cầu riêng';
+      ok = false;
+    } else {
+      itemNoteErrEl.textContent = '';
+    }
+
+    const jnRaw = (selectedProduct && selectedProduct.hasJerseyNumber) ? jerseyInput.value.trim() : '';
+    const jn = jnRaw !== '' ? parseInt(jnRaw, 10) : null;
+    if (jnRaw !== '' && (!Number.isInteger(jn) || jn < 0 || jn > 99)) {
+      jerseyError.textContent = '⚠ Số áo phải từ 0 đến 99';
+      ok = false;
+    }
+
+    if (!ok) {
+      showToast('⚠ Vui lòng điền đủ thông tin món hàng', true);
+      return;
+    }
+
+    if (jn !== null) {
+      if (jerseyIsChecking) {
+        showToast('⚠ Đang kiểm tra số áo, đợi 1 giây...', true);
+        return;
+      }
+      if (jerseyIsDuplicate || cart.some(i => i.productId === selectedProduct.id && i.jerseyNumber === jn)) {
+        jerseyError.textContent = `⚠ Số #${jn} đã có người đặt hoặc đã có trong giỏ.`;
+        showToast('⚠ Số áo bị trùng', true);
+        return;
+      }
+      const dupMsg = await checkJerseyDuplicate(jn, selectedProduct.id);
+      if (dupMsg) {
+        jerseyError.textContent = '⚠ ' + dupMsg;
+        showToast('⚠ ' + dupMsg, true);
+        return;
+      }
+    }
+
+    const qty = Math.max(1, Math.min(99, parseInt(qtyInput.value, 10) || 1));
+    const unitPrice = Number(selectedProduct.price) || 0;
+
+    const existing = cart.find(i =>
+      i.productId === selectedProduct.id &&
+      i.size === (selectedProduct.hasSize ? selectedSize : '') &&
+      i.jerseyNumber === jn &&
+      i.note === itemNote
+    );
+
+    if (existing) {
+      existing.qty = Math.min(99, existing.qty + qty);
+    } else {
+      cart.push({
+        uid: Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        productId: selectedProduct.id,
+        productName: selectedProduct.name,
+        unitPrice,
+        size: selectedProduct.hasSize ? selectedSize : '',
+        jerseyNumber: jn,
+        qty,
+        note: itemNote
+      });
+    }
+
+    document.getElementById('cartErr').textContent = '';
+    itemNoteEl.value = '';
+    jerseyInput.value = '';
+    jerseyError.textContent = '';
+    qtyInput.value = 1;
+    renderCart();
+    showToast(`🛒 Đã thêm "${selectedProduct.name}" vào giỏ!`);
+  });
+
+  function changeCartQty(uid, delta) {
+    const item = cart.find(i => i.uid === uid);
+    if (!item) return;
+    item.qty += delta;
+    if (item.qty <= 0) {
+      cart = cart.filter(i => i.uid !== uid);
+    }
+    renderCart();
+  }
+
+  function removeCartItem(uid) {
+    cart = cart.filter(i => i.uid !== uid);
+    renderCart();
+  }
+
+  function renderCart() {
+    const listEl = document.getElementById('cartItemsList');
+    const countEl = document.getElementById('cartCount');
+    const totalQtyEl = document.getElementById('totalQtyText');
+    const totalPriceEl = document.getElementById('totalPriceText');
+
+    countEl.textContent = cart.length;
+    const totalQty = cart.reduce((s, i) => s + i.qty, 0);
+    const totalPrice = cart.reduce((s, i) => s + i.unitPrice * i.qty, 0);
+    totalQtyEl.textContent = totalQty;
+    totalPriceEl.textContent = money(totalPrice);
+
+    if (!cart.length) {
+      listEl.innerHTML = `<div class="cart-empty">Chưa có sản phẩm nào trong giỏ. Hãy chọn món bên trái và bấm <strong>"Thêm Sản Phẩm Vào Giỏ"</strong>.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = cart.map(i => `
+      <div class="cart-item">
+        <div>
+          <div class="cart-item-title">${esc(i.productName)}</div>
+          <div class="cart-item-meta">
+            ${i.size ? `Size: <strong>${esc(i.size)}</strong> • ` : ''}
+            ${i.jerseyNumber !== null ? `Số áo: <strong>#${i.jerseyNumber}</strong> • ` : ''}
+            Đơn giá: ${money(i.unitPrice)}
+          </div>
+          <div class="cart-item-meta" style="color:#ffcc80">Ghi chú: ${esc(i.note)}</div>
+        </div>
+        <div class="cart-item-right">
+          <div class="cart-item-subtotal">${money(i.unitPrice * i.qty)}</div>
+          <div class="cart-item-controls">
+            <button type="button" class="mini-btn" onclick="changeCartQty('${i.uid}', -1)">−</button>
+            <span style="font-size:12px;font-weight:700;min-width:18px;text-align:center">${i.qty}</span>
+            <button type="button" class="mini-btn" onclick="changeCartQty('${i.uid}', 1)">+</button>
+            <button type="button" class="mini-btn del" onclick="removeCartItem('${i.uid}')">✕</button>
+          </div>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  async function compressProofFile(file, maxDimension = 1400, quality = 0.8) {
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('Không đọc được file ảnh.'));
+      reader.readAsDataURL(file);
+    });
+    const image = await new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      image.src = dataUrl;
+    });
+    if (!image) return null;
+    const scale = Math.min(1, maxDimension / Math.max(image.width || 1, image.height || 1));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round((image.width || 600) * scale));
+    canvas.height = Math.max(1, Math.round((image.height || 600) * scale));
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', quality));
+  }
+
+  const proofInput = document.getElementById('paymentProof');
+  const proofPreview = document.getElementById('paymentProofPreview');
+  proofInput.addEventListener('change', () => {
+    const file = proofInput.files && proofInput.files[0];
+    document.getElementById('proofErr').textContent = '';
+    if (!file) {
+      proofPreview.style.display = 'none';
+      return;
+    }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      proofInput.value = '';
+      proofPreview.style.display = 'none';
+      document.getElementById('proofErr').textContent = '⚠ Chỉ nhận JPG, PNG, WEBP tối đa 5 MB.';
+      return;
+    }
+    proofPreview.src = URL.createObjectURL(file);
+    proofPreview.style.display = 'block';
+  });
+
+  document.getElementById('orderForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    let valid = true;
+    let firstErrorEl = null;
+
+    const markError = (el, msg) => {
+      if (!el) return;
+      el.textContent = msg;
+      if (!firstErrorEl) firstErrorEl = el;
+      valid = false;
+    };
+
+    const name = document.getElementById('name').value.trim();
+    const phone = document.getElementById('phone').value.trim();
+    const orderNote = document.getElementById('orderNote').value.trim();
+    const proofFile = proofInput.files && proofInput.files[0];
+
+    const cartErrEl = document.getElementById('cartErr');
+    const nameErrEl = document.getElementById('nameErr');
+    const phoneErrEl = document.getElementById('phoneErr');
+    const proofErrEl = document.getElementById('proofErr');
+
+    if (!cart.length) {
+      markError(cartErrEl, '⚠ Giỏ hàng đang trống. Vui lòng thêm ít nhất 1 sản phẩm.');
+    } else {
+      cartErrEl.textContent = '';
+    }
+
+    if (!name) {
+      markError(nameErrEl, '⚠ Vui lòng nhập họ tên');
+    } else {
+      nameErrEl.textContent = '';
+    }
+
+    const phoneRegex = /^(0[3-9][0-9]{8}|\+84[3-9][0-9]{8})$/;
+    if (!phone || !phoneRegex.test(phone.replace(/\s/g, ''))) {
+      markError(phoneErrEl, '⚠ Số điện thoại không hợp lệ (VD: 0901234567)');
+    } else {
+      phoneErrEl.textContent = '';
+    }
+
+    if (!proofFile) {
+      markError(proofErrEl, '⚠ Vui lòng tải ảnh chuyển khoản');
+    } else {
+      proofErrEl.textContent = '';
+    }
+
+    if (!valid) {
+      showToast('⚠ Vui lòng kiểm tra lại thông tin đặt hàng', true);
+      if (firstErrorEl) firstErrorEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
+    const btn = document.getElementById('submitBtn');
+    btn.disabled = true;
+
+    const toCompactDataUrl = async (fileOrBlob) => {
+      const rawDataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(new Error('Không đọc được file ảnh.'));
+        reader.readAsDataURL(fileOrBlob);
+      });
+      const img = await new Promise((resolve) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => resolve(null);
+        image.src = rawDataUrl;
+      });
+      if (!img) return rawDataUrl;
+      const maxDim = 900;
+      const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round((img.width || 600) * scale));
+      canvas.height = Math.max(1, Math.round((img.height || 600) * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      let out = canvas.toDataURL('image/jpeg', 0.72);
+      if (out.length > 650 * 1024) out = canvas.toDataURL('image/jpeg', 0.5);
+      return out;
+    };
+
+    try {
+      btn.innerHTML = '<span class="spinner"></span>Bước 1/3: Kiểm tra số áo...';
+      for (const item of cart) {
+        if (item.jerseyNumber !== null) {
+          const dupMsg = await checkJerseyDuplicate(item.jerseyNumber, item.productId);
+          if (dupMsg) {
+            throw new Error(`${item.productName}: ${dupMsg}`);
+          }
+        }
+      }
+
+      btn.innerHTML = '<span class="spinner"></span>Bước 2/3: Xử lý ảnh chuyển khoản...';
+      let preparedBlob = proofFile;
+      let contentType = proofFile.type || 'image/jpeg';
+      let ext = proofFile.type === 'image/png' ? '.png' : (proofFile.type === 'image/webp' ? '.webp' : '.jpg');
+
+      try {
+        const compressed = await compressProofFile(proofFile);
+        if (compressed) {
+          preparedBlob = compressed;
+          contentType = 'image/jpeg';
+          ext = '.jpg';
+        }
+      } catch (_) {}
+
+      const orderRef = db.collection('orders').doc();
+      const baseName = proofFile.name.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.[^.]+$/, '');
+      const proofPath = `paymentProofs/${orderRef.id}/${Date.now()}_${baseName}${ext}`;
+      let paymentProofUrl = '';
+
+      try {
+        const proofRef = storage.ref().child(proofPath);
+        const uploadPromise = proofRef.put(preparedBlob, { contentType }).then(t => t.ref.getDownloadURL());
+        const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('Storage timeout')), 5000));
+        paymentProofUrl = await Promise.race([uploadPromise, timeoutPromise]);
+      } catch (_) {
+        paymentProofUrl = await toCompactDataUrl(preparedBlob);
+      }
+
+      btn.innerHTML = '<span class="spinner"></span>Bước 3/3: Lưu đơn hàng...';
+      const totalQty = cart.reduce((s, i) => s + i.qty, 0);
+      const totalPrice = cart.reduce((s, i) => s + i.unitPrice * i.qty, 0);
+      const firstItem = cart[0];
+      const summaryProductName = cart.length === 1
+        ? firstItem.productName
+        : `${firstItem.productName} (+${cart.length - 1} món khác)`;
+
+      const itemsToSave = cart.map(i => ({
+        productId: i.productId,
+        productName: i.productName,
+        unitPrice: i.unitPrice,
+        size: i.size,
+        jerseyNumber: i.jerseyNumber,
+        qty: i.qty,
+        note: i.note,
+        subtotal: i.unitPrice * i.qty
+      }));
+
+      const sizeSummaryStr = itemsToSave
+        .map(it => itemsToSave.length === 1 ? (it.size || '') : `${it.productName}: ${it.size || '—'}`)
+        .filter(Boolean)
+        .join(' | ');
+
+      const resItems = cart.filter(i => i.jerseyNumber !== null);
+
+      await db.runTransaction(async tx => {
+        const resRefs = resItems.map(i => db.collection('jerseyReservations').doc(reservationId(i.productId, i.jerseyNumber)));
+        for (let idx = 0; idx < resRefs.length; idx++) {
+          const snap = await tx.get(resRefs[idx]);
+          if (snap.exists) {
+            throw new Error(`Số #${resItems[idx].jerseyNumber} của ${resItems[idx].productName} vừa có người đặt!`);
+          }
+        }
+
+        tx.set(orderRef, {
+          name,
+          phone,
+          items: itemsToSave,
+          productId: firstItem.productId,
+          productName: summaryProductName,
+          size: sizeSummaryStr,
+          jerseyNumber: cart.length === 1 ? firstItem.jerseyNumber : null,
+          qty: totalQty,
+          note: orderNote || itemsToSave.map(x => `${x.productName}: ${x.note}`).join(' | '),
+          unitPrice: firstItem.unitPrice,
+          totalPrice,
+          paid: false,
+          paidAmount: 0,
+          paymentProofUrl,
+          paymentProofPath: proofPath,
+          registeredAt: firebase.firestore.FieldValue.serverTimestamp(),
+          registeredAtStr: new Date().toLocaleString('vi-VN')
+        });
+
+        resRefs.forEach((ref, idx) => {
+          tx.set(ref, {
+            orderId: orderRef.id,
+            productId: resItems[idx].productId,
+            jerseyNumber: resItems[idx].jerseyNumber,
+            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
+        });
+      });
+
+      showToast('🦅 Đặt mua thành công! Cảm ơn bạn.');
+      document.getElementById('orderForm').reset();
+      proofPreview.style.display = 'none';
+      document.querySelectorAll('.size-btn').forEach(b => b.classList.remove('selected'));
+      selectedSize = '';
+      selectedProduct = null;
+      cart = [];
+      document.getElementById('selectedShowcase').classList.remove('visible');
+      document.getElementById('sizeSection').style.display = 'none';
+      document.getElementById('jerseySection').style.display = 'none';
+      renderMerchCatalog();
+      renderCart();
+    } catch (err) {
+      console.error('ORDER SUBMIT ERROR:', err);
+      showToast('❌ ' + (err && err.message ? err.message : String(err)), true);
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '🦅 Đặt Mua Ngay';
+    }
+  });
+
+  function esc(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function showToast(msg, isError = false) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'toast' + (isError ? ' error' : '');
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 3500);
+  }
+</script>
+</body>
+</html>
