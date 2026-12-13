@@ -266,19 +266,64 @@
     @keyframes spin { to{transform:rotate(360deg)} }
 
     .toast {
-      position:fixed; bottom:30px; left:50%;
-      transform:translateX(-50%) translateY(80px);
-      background:linear-gradient(135deg, var(--orange), #e65100);
-      color:white; padding:13px 28px; border-radius:50px;
-      font-size:14px; font-weight:700;
-      box-shadow:0 8px 24px rgba(245,124,0,.5);
-      transition:transform .4s cubic-bezier(.34,1.56,.64,1);
-      z-index:999; white-space:nowrap;
+      position:fixed; top:16px; left:50%;
+      transform:translateX(-50%) translateY(-140%);
+      background:linear-gradient(135deg, #1b5e20, #2e7d32);
+      border:2px solid #81c784;
+      color:#ffffff; padding:14px 20px; border-radius:16px;
+      font-size:15px; font-weight:800; line-height:1.45;
+      box-shadow:0 14px 36px rgba(0,0,0,.65), 0 0 0 4px rgba(46,125,50,.22);
+      transition:transform .35s cubic-bezier(.34,1.56,.64,1), opacity .25s;
+      z-index:2000;
+      width:min(92vw, 480px);
+      white-space:normal; word-break:break-word;
+      display:flex; align-items:center; justify-content:space-between; gap:12px;
+      opacity:0; pointer-events:none;
     }
-    .toast.show { transform:translateX(-50%) translateY(0); }
-    .toast.error { background:linear-gradient(135deg,#c0392b,#922b21); }
+    .toast.show { transform:translateX(-50%) translateY(0); opacity:1; pointer-events:auto; }
+    .toast.error {
+      background:linear-gradient(135deg, #b71c1c, #d32f2f);
+      border-color:#ff8a80;
+      box-shadow:0 14px 36px rgba(0,0,0,.7), 0 0 0 4px rgba(211,47,47,.32);
+      animation:toastShake .38s ease;
+    }
+    .toast-close {
+      background:rgba(255,255,255,.18); border:none; color:#fff;
+      width:28px; height:28px; border-radius:50%; font-size:18px; font-weight:700;
+      cursor:pointer; flex-shrink:0; display:flex; align-items:center; justify-content:center;
+    }
+    @keyframes toastShake {
+      0%,100%{transform:translateX(-50%) translateY(0)}
+      20%{transform:translateX(calc(-50% - 8px)) translateY(0)}
+      40%{transform:translateX(calc(-50% + 8px)) translateY(0)}
+      60%{transform:translateX(calc(-50% - 5px)) translateY(0)}
+      80%{transform:translateX(calc(-50% + 5px)) translateY(0)}
+    }
 
-    .field-error { color:#ff7043; font-size:12px; margin-top:-10px; margin-bottom:10px; }
+    /* Prominent Inline Alert Banner & Error Highlighting */
+    .alert-banner {
+      display:none; margin:0 0 18px; padding:14px 16px; border-radius:14px;
+      font-size:14px; font-weight:700; line-height:1.5;
+      border:2px solid #ff7043; background:rgba(211,47,47,.18); color:#ffccbc;
+      box-shadow:0 6px 20px rgba(211,47,47,.25);
+    }
+    .alert-banner.visible { display:block; }
+    .alert-banner.success {
+      border-color:#66bb6a; background:rgba(46,125,50,.22); color:#c8e6c9;
+      box-shadow:0 6px 20px rgba(46,125,50,.25);
+    }
+    .alert-banner ul { margin:6px 0 0 18px; font-weight:600; font-size:13.5px; }
+    .input-invalid {
+      border-color:#ff5252 !important;
+      background:rgba(211,47,47,.12) !important;
+      box-shadow:0 0 0 3px rgba(255,82,82,.22) !important;
+    }
+    .field-error {
+      color:#ff8a80; font-size:13px; font-weight:700;
+      margin-top:-8px; margin-bottom:12px; line-height:1.4;
+    }
+
+
     .jersey-hint { font-size:11px; color:#78909c; margin-top:-10px; margin-bottom:12px; }
   </style>
 </head>
@@ -360,6 +405,7 @@
         <textarea id="itemNote" placeholder="VD: In tên TÍẾN, tay ngắn, giao cùng lớp 11A4..."></textarea>
         <div id="itemNoteErr" class="field-error"></div>
 
+        <div class="alert-banner" id="configAlertBanner"></div>
         <button type="button" class="btn-add-cart" id="addToCartBtn">➕ Thêm Sản Phẩm Vào Giỏ</button>
       </div>
 
@@ -432,6 +478,7 @@
       </div>
       </div>
 
+      <div class="alert-banner" id="orderAlertBanner" role="alert"></div>
       <button type="submit" class="btn-submit" id="submitBtn">🦅 Đặt Mua Ngay</button>
     </div>
   </form>
@@ -446,7 +493,7 @@
   <button type="button" class="lightbox-next" onclick="changeLightboxImage(1)">›</button>
   <div id="lightboxCount" class="lightbox-count"></div>
 </div>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="assertive"><span id="toastText"></span><button type="button" class="toast-close" onclick="hideToast()" aria-label="Đóng">×</button></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
@@ -871,12 +918,20 @@
 
   document.getElementById('addToCartBtn').addEventListener('click', async () => {
     let ok = true;
+    const missingItems = [];
+    let firstMissingEl = null;
+    setBanner('configAlertBanner', '');
+
     if (!selectedProduct) {
       document.getElementById('productErr').textContent = '⚠ Vui lòng chọn một mặt hàng trước';
+      missingItems.push('Chưa chọn mặt hàng merch');
+      firstMissingEl = firstMissingEl || document.getElementById('merchGrid');
       ok = false;
     }
     if (selectedProduct && selectedProduct.hasSize && !selectedSize) {
       document.getElementById('sizeErr').textContent = '⚠ Vui lòng chọn size';
+      missingItems.push('Chưa chọn Size áo/sản phẩm');
+      firstMissingEl = firstMissingEl || document.getElementById('sizeSection');
       ok = false;
     }
 
@@ -885,20 +940,31 @@
     const itemNote = itemNoteEl.value.trim();
     if (!itemNote) {
       itemNoteErrEl.textContent = '⚠ Vui lòng nhập tên áo hoặc yêu cầu riêng';
+      toggleInvalid(itemNoteEl, true);
+      missingItems.push('Chưa nhập tên in trên áo / yêu cầu riêng');
+      firstMissingEl = firstMissingEl || itemNoteEl;
       ok = false;
     } else {
       itemNoteErrEl.textContent = '';
+      toggleInvalid(itemNoteEl, false);
     }
 
     const jnRaw = (selectedProduct && selectedProduct.hasJerseyNumber) ? jerseyInput.value.trim() : '';
     const jn = jnRaw !== '' ? parseInt(jnRaw, 10) : null;
     if (jnRaw !== '' && (!Number.isInteger(jn) || jn < 0 || jn > 99)) {
       jerseyError.textContent = '⚠ Số áo phải từ 0 đến 99';
+      toggleInvalid(jerseyInput, true);
+      missingItems.push('Số áo phải nằm trong khoảng 0–99');
+      firstMissingEl = firstMissingEl || jerseyInput;
       ok = false;
+    } else {
+      toggleInvalid(jerseyInput, false);
     }
 
     if (!ok) {
-      showToast('⚠ Vui lòng điền đủ thông tin món hàng', true);
+      setBanner('configAlertBanner', '⚠️ Chưa thể thêm vào giỏ, vui lòng bổ sung:', missingItems);
+      showToast('⚠️ ' + missingItems[0], true);
+      if (firstMissingEl) firstMissingEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
 
@@ -1108,8 +1174,10 @@
       valid = false;
     };
 
-    const name = document.getElementById('name').value.trim();
-    const phone = document.getElementById('phone').value.trim();
+    const nameEl = document.getElementById('name');
+    const phoneEl = document.getElementById('phone');
+    const name = nameEl.value.trim();
+    const phone = phoneEl.value.trim();
     const orderNote = document.getElementById('orderNote').value.trim();
     const proofFile = proofInput.files && proofInput.files[0];
     const paymentMethod = document.querySelector('input[name="paymentMethod"]:checked')?.value || 'transfer';
@@ -1118,34 +1186,47 @@
     const nameErrEl = document.getElementById('nameErr');
     const phoneErrEl = document.getElementById('phoneErr');
     const proofErrEl = document.getElementById('proofErr');
+    const orderErrors = [];
+    setBanner('orderAlertBanner', '');
 
     if (!cart.length) {
       markError(cartErrEl, '⚠ Giỏ hàng đang trống. Vui lòng thêm ít nhất 1 sản phẩm.');
+      orderErrors.push('Giỏ hàng đang trống (bấm "Thêm Sản Phẩm Vào Giỏ" trước)');
     } else {
       cartErrEl.textContent = '';
     }
 
     if (!name) {
       markError(nameErrEl, '⚠ Vui lòng nhập họ tên');
+      toggleInvalid(nameEl, true);
+      orderErrors.push('Chưa nhập họ và tên người đặt');
     } else {
       nameErrEl.textContent = '';
+      toggleInvalid(nameEl, false);
     }
 
     const phoneRegex = /^(0[3-9][0-9]{8}|\+84[3-9][0-9]{8})$/;
     if (!phone || !phoneRegex.test(phone.replace(/\s/g, ''))) {
       markError(phoneErrEl, '⚠ Số điện thoại không hợp lệ (VD: 0901234567)');
+      toggleInvalid(phoneEl, true);
+      orderErrors.push('Số điện thoại chưa đúng định dạng (VD: 0901234567)');
     } else {
       phoneErrEl.textContent = '';
+      toggleInvalid(phoneEl, false);
     }
 
     if (paymentMethod === 'transfer' && !proofFile) {
       markError(proofErrEl, '⚠ Vui lòng tải ảnh chuyển khoản');
+      toggleInvalid(proofInput, true);
+      orderErrors.push('Chưa tải ảnh chụp màn hình chuyển khoản');
     } else {
       proofErrEl.textContent = '';
+      toggleInvalid(proofInput, false);
     }
 
     if (!valid) {
-      showToast('⚠ Vui lòng kiểm tra lại thông tin đặt hàng', true);
+      setBanner('orderAlertBanner', '⚠️ Không thể đặt hàng — vui lòng kiểm tra lại:', orderErrors);
+      showToast('⚠️ ' + orderErrors[0], true);
       if (firstErrorEl) firstErrorEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
       return;
     }
@@ -1342,6 +1423,7 @@
         });
       });
 
+      setBanner('orderAlertBanner', '✅ Đặt mua thành công! Đơn hàng của bạn đã được ghi nhận.', [], true);
       showToast('🦅 Đặt mua thành công! Cảm ơn bạn.');
       document.getElementById('orderForm').reset();
       updatePaymentMethodUI();
@@ -1357,7 +1439,9 @@
       renderCart();
     } catch (err) {
       console.error('ORDER SUBMIT ERROR:', err);
-      showToast('❌ ' + (err && err.message ? err.message : String(err)), true);
+      const errMsg = err && err.message ? err.message : String(err);
+      setBanner('orderAlertBanner', '❌ Đặt hàng chưa thành công:', [errMsg]);
+      showToast('❌ ' + errMsg, true);
     } finally {
       btn.disabled = false;
       btn.innerHTML = '🦅 Đặt Mua Ngay';
@@ -1368,12 +1452,43 @@
     return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   }
 
+  let toastTimer = null;
+  function hideToast() {
+    const t = document.getElementById('toast');
+    if (t) t.classList.remove('show');
+  }
+
   function showToast(msg, isError = false) {
     const t = document.getElementById('toast');
-    t.textContent = msg;
+    const txt = document.getElementById('toastText');
+    if (!t || !txt) return;
+    txt.textContent = msg;
     t.className = 'toast' + (isError ? ' error' : '');
+    void t.offsetWidth;
     t.classList.add('show');
-    setTimeout(() => t.classList.remove('show'), 3500);
+    if (isError && navigator.vibrate) {
+      try { navigator.vibrate([90, 50, 90]); } catch (_) {}
+    }
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(hideToast, isError ? 5500 : 3800);
+  }
+
+  function setBanner(bannerId, title, items = [], isSuccess = false) {
+    const el = document.getElementById(bannerId);
+    if (!el) return;
+    if (!title) {
+      el.className = 'alert-banner';
+      el.innerHTML = '';
+      return;
+    }
+    el.className = 'alert-banner visible' + (isSuccess ? ' success' : '');
+    const listHtml = items.length ? `<ul>${items.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
+    el.innerHTML = `<div>${esc(title)}</div>${listHtml}`;
+  }
+
+  function toggleInvalid(el, isInvalid) {
+    if (!el) return;
+    el.classList.toggle('input-invalid', Boolean(isInvalid));
   }
 </script>
 </body>
