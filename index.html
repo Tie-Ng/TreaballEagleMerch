@@ -124,6 +124,21 @@
     .selected-showcase.visible { display:flex; }
     .selected-showcase img { width:84px; height:84px; object-fit:contain; border-radius:10px; background:#0b0f1e; flex-shrink:0; }
 
+    .product-gallery { display:flex; flex-direction:column; gap:8px; width:100px; flex-shrink:0; }
+    .gallery-main { width:100px; height:100px; object-fit:contain; border-radius:10px; background:#0b0f1e; cursor:zoom-in; }
+    .gallery-thumbs { display:flex; gap:5px; flex-wrap:wrap; max-width:110px; }
+    .gallery-thumb { width:30px; height:30px; object-fit:contain; border:1px solid var(--border); border-radius:5px; background:#0b0f1e; cursor:pointer; }
+    .gallery-thumb.active { border:2px solid var(--orange2); }
+    .gallery-count { font-size:10px; color:var(--gray); text-align:center; }
+    .image-lightbox { display:none; position:fixed; inset:0; z-index:1200; background:rgba(0,0,0,.94); align-items:center; justify-content:center; padding:20px; }
+    .image-lightbox.open { display:flex; }
+    .lightbox-image { max-width:min(92vw,1100px); max-height:84vh; object-fit:contain; }
+    .lightbox-close,.lightbox-prev,.lightbox-next { position:absolute; border:1px solid rgba(255,255,255,.25); background:rgba(20,30,50,.85); color:white; border-radius:50%; width:42px; height:42px; font-size:24px; cursor:pointer; }
+    .lightbox-close { top:18px; right:18px; }
+    .lightbox-prev { left:18px; top:50%; }
+    .lightbox-next { right:18px; top:50%; }
+    .lightbox-count { position:absolute; bottom:18px; color:white; font-size:13px; }
+
     .size-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:18px; }
     .size-btn {
       padding:10px 0; border:2px solid var(--border); border-radius:10px;
@@ -263,8 +278,12 @@
 
       <div class="config-box">
         <div class="selected-showcase" id="selectedShowcase">
-          <img id="showcaseImg" alt="Sản phẩm đã chọn"/>
-          <div>
+          <div class="product-gallery">
+            <img id="showcaseImg" class="gallery-main" alt="Sản phẩm đã chọn" onclick="openProductLightbox()"/>
+            <div class="gallery-thumbs" id="showcaseThumbs"></div>
+            <div class="gallery-count" id="showcaseImageCount"></div>
+          </div>
+          <div style="min-width:0;flex:1">
             <div style="font-size:16px;font-weight:800;color:var(--white)" id="showcaseName"></div>
             <div style="font-size:14px;font-weight:700;color:var(--orange2);margin:3px 0" id="showcasePrice"></div>
             <div style="font-size:12.5px;color:var(--gray);line-height:1.45" id="showcaseDesc"></div>
@@ -369,6 +388,13 @@
   
 </div>
 
+<div class="image-lightbox" id="productLightbox" onclick="if(event.target===this)closeProductLightbox()">
+  <button type="button" class="lightbox-close" onclick="closeProductLightbox()">×</button>
+  <button type="button" class="lightbox-prev" onclick="changeLightboxImage(-1)">‹</button>
+  <img id="lightboxImage" class="lightbox-image" alt="Ảnh sản phẩm phóng to"/>
+  <button type="button" class="lightbox-next" onclick="changeLightboxImage(1)">›</button>
+  <div id="lightboxCount" class="lightbox-count"></div>
+</div>
 <div class="toast" id="toast"></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -393,7 +419,41 @@
   let cart = [];
   let selectedProduct = null;
   let selectedSize = '';
+  let selectedGalleryIndex = 0;
+  let lightboxIndex = 0;
   const money = v => (Number(v) || 0).toLocaleString('vi-VN') + ' ₫';
+  const PRODUCT_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL'];
+  function hasPerSizeStock(product) {
+    return Boolean(product && product.stockBySize && Object.keys(product.stockBySize).length);
+  }
+  function stockForSize(product, size = '') {
+    if (!product || !product.stockEnabled) return Infinity;
+    if (product.hasSize && hasPerSizeStock(product)) return Math.max(0, Number((product.stockBySize || {})[size]) || 0);
+    // Sản phẩm cũ chưa có stockBySize tiếp tục dùng tồn kho tổng cho đến khi admin cấu hình theo size.
+    return Math.max(0, Number(product.stock) || 0);
+  }
+  function totalProductStock(product) {
+    if (!product || !product.stockEnabled) return Infinity;
+    if (product.hasSize && hasPerSizeStock(product)) return PRODUCT_SIZES.reduce((sum, size) => sum + stockForSize(product, size), 0);
+    return stockForSize(product, '');
+  }
+  function updateSizeStockButtons(product) {
+    document.querySelectorAll('.size-btn').forEach(btn => {
+      const available = stockForSize(product, btn.dataset.size);
+      const out = product && product.stockEnabled && product.hasSize && hasPerSizeStock(product) && available <= 0;
+      btn.classList.toggle('sold-out', out);
+      btn.style.opacity = out ? '.4' : '';
+      btn.style.pointerEvents = out ? 'none' : '';
+      btn.title = out ? 'Size này đã hết hàng' : (product && product.stockEnabled && product.hasSize ? `Còn ${available}` : '');
+    });
+    if (selectedSize && product && product.stockEnabled && product.hasSize && stockForSize(product, selectedSize) <= 0) {
+      selectedSize = '';
+      document.querySelectorAll('.size-btn').forEach(b => b.classList.remove('selected'));
+    }
+  }
+  function cartQtyForProductSize(productId, size) {
+    return cart.filter(i => i.productId === productId && (i.size || '') === (size || '')).reduce((sum, i) => sum + i.qty, 0);
+  }
 
   db.collection('settings').doc('storefront').onSnapshot(snap => {
     const data = snap.exists ? (snap.data() || {}) : {};
@@ -417,12 +477,101 @@
     renderMerchCatalog();
     if (selectedProduct) {
       const updated = products.find(p => p.id === selectedProduct.id);
-      if (updated) selectProduct(updated.id);
+      if (updated) {
+        selectedProduct = updated;
+        renderSelectedProductGallery(updated);
+        document.getElementById('showcasePrice').textContent = money(updated.price);
+        const totalStock = totalProductStock(updated);
+        document.getElementById('showcaseDesc').textContent =
+          (updated.stockEnabled ? `Tồn kho: ${updated.hasSize ? 'quản lý riêng theo size' : `${totalStock} sản phẩm`}. ` : '') + (updated.description || '');
+        updateSizeStockButtons(updated);
+        if (updated.stockEnabled) {
+          const remainingBySize = new Map();
+          cart.filter(i => i.productId === updated.id).forEach(i => {
+            const sizeKey = updated.hasSize && hasPerSizeStock(updated) ? (i.size || '') : '';
+            const remaining = remainingBySize.has(sizeKey) ? remainingBySize.get(sizeKey) : stockForSize(updated, sizeKey);
+            if (i.qty > remaining) i.qty = remaining;
+            remainingBySize.set(sizeKey, Math.max(0, remaining - i.qty));
+          });
+          cart = cart.filter(i => i.qty > 0);
+          renderCart();
+          if (totalStock === 0) document.getElementById('productErr').textContent = 'Sản phẩm vừa hết hàng.';
+        }
+      } else {
+        selectedProduct = null;
+        document.getElementById('selectedShowcase').classList.remove('visible');
+      }
     }
   }, err => {
     console.error(err);
     document.getElementById('merchGrid').innerHTML =
       `<div style="grid-column:1/-1;color:#ff7043;text-align:center;padding:20px">Không tải được danh sách sản phẩm.</div>`;
+  });
+
+  function getProductImages(product) {
+    const list = Array.isArray(product?.imageUrls) ? product.imageUrls.filter(Boolean) : [];
+    if (!list.length && product?.imageBase64) list.push(product.imageBase64);
+    return [...new Set(list)];
+  }
+
+  function renderSelectedProductGallery(product) {
+    const images = getProductImages(product);
+    if (!images.length) {
+      document.getElementById('showcaseImg').style.display = 'none';
+      document.getElementById('showcaseThumbs').innerHTML = '';
+      document.getElementById('showcaseImageCount').textContent = '';
+      return;
+    }
+    selectedGalleryIndex = Math.min(selectedGalleryIndex, images.length - 1);
+    const main = document.getElementById('showcaseImg');
+    main.src = images[selectedGalleryIndex];
+    main.style.display = 'block';
+    document.getElementById('showcaseThumbs').innerHTML = images.map((src, index) => `
+      <img src="${src}" class="gallery-thumb ${index === selectedGalleryIndex ? 'active' : ''}"
+        alt="Ảnh ${index+1}" onclick="selectProductGalleryImage(${index})"/>
+    `).join('');
+    document.getElementById('showcaseImageCount').textContent = `${selectedGalleryIndex+1}/${images.length} ảnh · Bấm ảnh để phóng to`;
+  }
+
+  function selectProductGalleryImage(index) {
+    if (!selectedProduct) return;
+    const images = getProductImages(selectedProduct);
+    if (index < 0 || index >= images.length) return;
+    selectedGalleryIndex = index;
+    renderSelectedProductGallery(selectedProduct);
+  }
+
+  function openProductLightbox() {
+    if (!selectedProduct) return;
+    const images = getProductImages(selectedProduct);
+    if (!images.length) return;
+    lightboxIndex = selectedGalleryIndex;
+    updateProductLightbox();
+    document.getElementById('productLightbox').classList.add('open');
+  }
+
+  function updateProductLightbox() {
+    const images = getProductImages(selectedProduct);
+    if (!images.length) return;
+    lightboxIndex = (lightboxIndex + images.length) % images.length;
+    document.getElementById('lightboxImage').src = images[lightboxIndex];
+    document.getElementById('lightboxCount').textContent = `${lightboxIndex+1} / ${images.length}`;
+  }
+
+  function changeLightboxImage(step) {
+    lightboxIndex += step;
+    updateProductLightbox();
+  }
+
+  function closeProductLightbox() {
+    document.getElementById('productLightbox').classList.remove('open');
+  }
+
+  document.addEventListener('keydown', event => {
+    if (!document.getElementById('productLightbox').classList.contains('open')) return;
+    if (event.key === 'Escape') closeProductLightbox();
+    if (event.key === 'ArrowLeft') changeLightboxImage(-1);
+    if (event.key === 'ArrowRight') changeLightboxImage(1);
   });
 
   function renderMerchCatalog() {
@@ -434,13 +583,18 @@
     grid.innerHTML = products.map(p => `
       <div class="merch-item ${selectedProduct?.id === p.id ? 'selected' : ''}" onclick="selectProduct('${p.id}')">
         <div class="merch-thumb">
-          ${p.imageBase64
-            ? `<img src="${p.imageBase64}" alt="${esc(p.name)}"/>`
+          ${(getProductImages(p)[0])
+            ? `<img src="${getProductImages(p)[0]}" alt="${esc(p.name)}"/>`
             : `<span style="color:#4a5568;font-size:12px">No Image</span>`}
         </div>
         <div class="merch-info">
           <div class="merch-name">${esc(p.name)}</div>
           <div class="merch-price">${money(p.price)}</div>
+          <div class="merch-desc">${p.stockEnabled
+            ? (totalProductStock(p) > 0
+              ? `<span style="color:#81c784;font-weight:700">📦 Còn ${totalProductStock(p)} sản phẩm${p.hasSize ? ' (tổng các size)' : ''}</span>`
+              : `<span style="color:#ef9a9a;font-weight:700">⛔ Hết hàng</span>`)
+            : `<span style="color:#90a4ae">∞ Không giới hạn tồn kho</span>`}</div>
           <div class="merch-desc">${esc(p.description || '')}</div>
         </div>
       </div>
@@ -456,17 +610,23 @@
   function selectProduct(prodId) {
     const p = products.find(x => x.id === prodId);
     if (!p) return;
+    if (p.stockEnabled && totalProductStock(p) <= 0) {
+      showToast('⛔ Sản phẩm hiện đã hết hàng.', true);
+      return;
+    }
     selectedProduct = p;
     document.getElementById('productErr').textContent = '';
     renderMerchCatalog();
 
     const showcase = document.getElementById('selectedShowcase');
     showcase.classList.add('visible');
-    document.getElementById('showcaseImg').src = p.imageBase64 || '';
-    document.getElementById('showcaseImg').style.display = p.imageBase64 ? 'block' : 'none';
+    selectedGalleryIndex = 0;
+    renderSelectedProductGallery(p);
     document.getElementById('showcaseName').textContent = p.name;
     document.getElementById('showcasePrice').textContent = money(p.price);
-    document.getElementById('showcaseDesc').textContent = p.description || '';
+    document.getElementById('showcaseDesc').textContent =
+      (p.stockEnabled ? `Tồn kho: ${p.hasSize ? 'quản lý riêng theo size' : `${stockForSize(p, '')} sản phẩm`}. ` : '') + (p.description || '');
+    updateSizeStockButtons(p);
 
     const sizeSec = document.getElementById('sizeSection');
     if (p.hasSize) {
@@ -494,6 +654,10 @@
     btn.addEventListener('click', () => {
       document.querySelectorAll('.size-btn').forEach(b => b.classList.remove('selected'));
       btn.classList.add('selected');
+      if (selectedProduct && selectedProduct.stockEnabled && selectedProduct.hasSize && stockForSize(selectedProduct, btn.dataset.size) <= 0) {
+        showToast(`Size ${btn.dataset.size} hiện đã hết hàng.`, true);
+        return;
+      }
       selectedSize = btn.dataset.size;
       document.getElementById('sizeErr').textContent = '';
     });
@@ -636,6 +800,18 @@
     const qty = Math.max(1, Math.min(99, parseInt(qtyInput.value, 10) || 1));
     const unitPrice = Number(selectedProduct.price) || 0;
 
+    if (selectedProduct.stockEnabled) {
+      const sizeForCheck = selectedProduct.hasSize ? selectedSize : '';
+      const available = stockForSize(selectedProduct, sizeForCheck);
+      const alreadyInCart = selectedProduct.hasSize && !hasPerSizeStock(selectedProduct)
+        ? cart.filter(i => i.productId === selectedProduct.id).reduce((sum, i) => sum + i.qty, 0)
+        : cartQtyForProductSize(selectedProduct.id, sizeForCheck);
+      if (alreadyInCart + qty > available) {
+        showToast(`⚠ Size ${sizeForCheck || 'này'} chỉ còn ${available} sản phẩm trong kho.`, true);
+        return;
+      }
+    }
+
     const existing = cart.find(i =>
       i.productId === selectedProduct.id &&
       i.size === (selectedProduct.hasSize ? selectedSize : '') &&
@@ -670,6 +846,18 @@
   function changeCartQty(uid, delta) {
     const item = cart.find(i => i.uid === uid);
     if (!item) return;
+    const product = products.find(p => p.id === item.productId);
+    if (delta > 0 && product && product.stockEnabled) {
+      const sizeKey = product.hasSize ? (item.size || '') : '';
+      const totalInCart = product.hasSize && !hasPerSizeStock(product)
+        ? cart.filter(i => i.productId === item.productId).reduce((sum, i) => sum + i.qty, 0)
+        : cartQtyForProductSize(item.productId, sizeKey);
+      const available = stockForSize(product, sizeKey);
+      if (totalInCart + delta > available) {
+        showToast(`⚠ Size ${sizeKey || 'này'} chỉ còn ${available} sản phẩm trong kho.`, true);
+        return;
+      }
+    }
     item.qty += delta;
     if (item.qty <= 0) {
       cart = cart.filter(i => i.uid !== uid);
@@ -917,11 +1105,55 @@
       const resItems = cart.filter(i => i.jerseyNumber !== null);
 
       await db.runTransaction(async tx => {
+        // Gộp số lượng theo sản phẩm + size để trừ đúng biến thể tồn kho.
+        const stockTotals = new Map();
+        cart.forEach(item => {
+          const key = `${item.productId}__${item.size || ''}`;
+          const current = stockTotals.get(key) || { productId: item.productId, size: item.size || '', qty: 0 };
+          current.qty += item.qty;
+          stockTotals.set(key, current);
+        });
+        const stockEntries = [...stockTotals.values()];
+        const stockRefsById = new Map();
+        for (const entry of stockEntries) {
+          if (!stockRefsById.has(entry.productId)) stockRefsById.set(entry.productId, db.collection('products').doc(entry.productId));
+        }
+        const stockSnapsById = new Map();
+        for (const [productId, ref] of stockRefsById) stockSnapsById.set(productId, await tx.get(ref));
+
         const resRefs = resItems.map(i => db.collection('jerseyReservations').doc(reservationId(i.productId, i.jerseyNumber)));
         for (let idx = 0; idx < resRefs.length; idx++) {
           const snap = await tx.get(resRefs[idx]);
           if (snap.exists) {
             throw new Error(`Số #${resItems[idx].jerseyNumber} của ${resItems[idx].productName} vừa có người đặt!`);
+          }
+        }
+
+        const stockUpdates = new Map();
+        for (const entry of stockEntries) {
+          const productData = stockSnapsById.get(entry.productId).data() || {};
+          if (!stockSnapsById.get(entry.productId).exists) throw new Error('Một sản phẩm trong giỏ không còn tồn tại.');
+          if (productData.active === false) throw new Error(`${productData.name || 'Sản phẩm'} hiện đã ngừng bán.`);
+          if (productData.stockEnabled) {
+            if (productData.hasSize && hasPerSizeStock(productData)) {
+              const nextMap = stockUpdates.has(entry.productId)
+                ? { ...stockUpdates.get(entry.productId).stockBySize }
+                : { ...(productData.stockBySize || {}) };
+              const available = Math.max(0, Number(nextMap[entry.size]) || 0);
+              if (entry.qty > available) {
+                throw new Error(`${productData.name || 'Sản phẩm'} size ${entry.size} chỉ còn ${available} sản phẩm. Vui lòng cập nhật giỏ hàng.`);
+              }
+              nextMap[entry.size] = available - entry.qty;
+              stockUpdates.set(entry.productId, { ref: stockRefsById.get(entry.productId), stockBySize: nextMap });
+            } else {
+              // Tồn kho tổng cho sản phẩm không size hoặc sản phẩm cũ chưa cấu hình kho theo size.
+              const existing = stockUpdates.get(entry.productId);
+              const available = existing ? existing.nextStock : Math.max(0, Number(productData.stock) || 0);
+              if (entry.qty > available) {
+                throw new Error(`${productData.name || 'Sản phẩm'} chỉ còn ${available} sản phẩm trong kho. Vui lòng cập nhật giỏ hàng.`);
+              }
+              stockUpdates.set(entry.productId, { ref: stockRefsById.get(entry.productId), nextStock: available - entry.qty });
+            }
           }
         }
 
@@ -943,6 +1175,19 @@
           paymentProofPath: proofPath,
           registeredAt: firebase.firestore.FieldValue.serverTimestamp(),
           registeredAtStr: new Date().toLocaleString('vi-VN')
+        });
+
+        stockUpdates.forEach(update => {
+          const stockPatch = update.stockBySize
+            ? {
+                stockBySize: update.stockBySize,
+                stock: Object.values(update.stockBySize).reduce((sum, value) => sum + (Number(value) || 0), 0)
+              }
+            : { stock: update.nextStock };
+          tx.update(update.ref, {
+            ...stockPatch,
+            updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+          });
         });
 
         resRefs.forEach((ref, idx) => {

@@ -1137,9 +1137,30 @@ tbody td {
     <label>Mô tả ngắn</label>
     <textarea id="prodDesc" rows="2" placeholder="Chất liệu, form dáng, thông tin nổi bật..."></textarea>
 
-    <label>Hình ảnh sản phẩm *</label>
-    <input type="file" id="prodImageInput" accept="image/png,image/jpeg,image/webp"/>
-    <img id="prodImagePreview" style="display:none;width:100%;max-height:170px;object-fit:contain;background:#0b0f1e;border-radius:10px;margin-bottom:14px"/>
+    <label>Hình ảnh sản phẩm * (có thể chọn nhiều ảnh)</label>
+    <input type="file" id="prodImageInput" accept="image/png,image/jpeg,image/webp" multiple/>
+    <div id="prodImagePreviewList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px;margin-bottom:14px"></div>
+    <p style="font-size:11px;color:var(--gray);margin:-6px 0 14px">Ảnh đầu tiên sẽ là ảnh đại diện. Khách có thể bấm vào ảnh để xem toàn bộ thư viện.</p>
+
+    <div>
+      <label>Quản lý tồn kho</label>
+      <label class="check-row">
+        <input type="checkbox" id="prodStockEnabled"/>
+        <span>Bật giới hạn số lượng tồn kho</span>
+      </label>
+    </div>
+    <div id="globalStockField">
+      <label>Số lượng tồn kho (sản phẩm không có size)</label>
+      <input type="number" id="prodStock" min="0" step="1" value="0" placeholder="VD: 100"/>
+    </div>
+    <div id="sizeStockEditor" style="display:none;margin:4px 0 14px">
+      <label style="margin-bottom:8px">Tồn kho riêng cho từng size</label>
+      <div id="sizeStockInputs" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px"></div>
+      <p style="font-size:11px;color:var(--gray);margin:8px 0 0">Nhập số lượng cho từng size. Đặt 0 nếu size đó đã hết hàng. Nếu sản phẩm cũ đang dùng kho tổng, hãy nhập số lượng từng size trước khi lưu để chuyển sang quản lý riêng.</p>
+    </div>
+    <p style="font-size:11px;color:var(--gray);margin:0 0 14px">
+      Khi tắt quản lý tồn kho, sản phẩm được xem là không giới hạn. Với sản phẩm có size, hệ thống quản lý và tự trừ kho riêng cho từng size.
+    </p>
 
     <label style="margin-top:4px">Tùy chọn khi khách đặt hàng</label>
     <label class="check-row">
@@ -1218,6 +1239,7 @@ tbody td {
 
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-storage-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 
 <script>
@@ -1232,6 +1254,7 @@ tbody td {
   };
   const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(firebaseConfig);
   const db = app.firestore();
+  const storage = app.storage();
   const auth = app.auth();
 
   let unsubOrders = null;
@@ -1380,12 +1403,15 @@ tbody td {
     grid.innerHTML = allProducts.map(p => `
       <div class="prod-card">
         <div class="prod-img-wrap">
-          ${p.imageBase64 ? `<img src="${p.imageBase64}" alt="${esc(p.name)}"/>` : `<span style="color:#4a5568;font-size:13px">Chưa có ảnh</span>`}
+          ${(p.imageUrls && p.imageUrls.length ? p.imageUrls[0] : p.imageBase64) ? `<img src="${(p.imageUrls && p.imageUrls.length ? p.imageUrls[0] : p.imageBase64)}" alt="${esc(p.name)}"/>` : `<span style="color:#4a5568;font-size:13px">Chưa có ảnh</span>`}
           <span class="prod-status ${p.active !== false ? 'active' : 'hidden'}">${p.active !== false ? 'Đang bán' : 'Đang ẩn'}</span>
         </div>
         <div class="prod-body">
           <div class="prod-title">${esc(p.name)}</div>
           <div class="prod-price">${(Number(p.price) || 0).toLocaleString('vi-VN')} ₫</div>
+          <div class="prod-tags">
+            ${p.stockEnabled ? `<span class="prod-tag" style="color:${(p.hasSize ? Object.values(p.stockBySize || {}).reduce((a,b)=>a+(Number(b)||0),0) : Number(p.stock)||0) ? '#81c784' : '#ef9a9a'}">📦 Tồn kho: ${p.hasSize ? PRODUCT_SIZES.reduce((a,s)=>a+(Number((p.stockBySize||{})[s])||0),0) : Math.max(0, Number(p.stock)||0)}${p.hasSize ? ' (theo size)' : ''}</span>` : `<span class="prod-tag">∞ Không giới hạn tồn kho</span>`}
+          </div>
           <div class="prod-desc">${esc(p.description || 'Không có mô tả.')}</div>
           <div class="prod-tags">
             ${p.hasSize ? `<span class="prod-tag">📐 Chọn Size</span>` : `<span class="prod-tag">📦 Free Size</span>`}
@@ -1412,17 +1438,74 @@ tbody td {
     editSel.innerHTML = allProducts.map(p => `<option value="${p.id}">${esc(p.name)} (${(Number(p.price)||0).toLocaleString('vi-VN')}₫)</option>`).join('');
   }
 
+  let editingProductImages = [];
+  let selectedProductImageFiles = [];
+
+  function renderAdminImagePreviews() {
+    const wrap = document.getElementById('prodImagePreviewList');
+    const existing = editingProductImages.map((src, index) => `
+      <div style="position:relative;background:#0b0f1e;border:1px solid var(--border);border-radius:9px;padding:4px">
+        <img src="${src}" style="width:100%;height:88px;object-fit:contain" alt="Ảnh sản phẩm ${index+1}"/>
+        <button type="button" onclick="removeExistingProductImage(${index})" style="position:absolute;top:3px;right:3px;border:0;border-radius:50%;background:#c62828;color:white;width:22px;height:22px;cursor:pointer">×</button>
+        <div style="font-size:10px;color:var(--gray);text-align:center">Ảnh ${index+1}${index===0?' · Đại diện':''}</div>
+      </div>`).join('');
+    const fresh = selectedProductImageFiles.map((file, index) => `
+      <div style="background:#0b0f1e;border:1px solid var(--blue2);border-radius:9px;padding:4px">
+        <img src="${URL.createObjectURL(file)}" style="width:100%;height:88px;object-fit:contain" alt="Ảnh mới ${index+1}"/>
+        <div style="font-size:10px;color:var(--blue3);text-align:center">Ảnh mới ${index+1}</div>
+      </div>`).join('');
+    wrap.innerHTML = existing + fresh || '<div style="font-size:12px;color:var(--gray)">Chưa có ảnh. Hãy chọn ít nhất một ảnh.</div>';
+  }
+
+  function removeExistingProductImage(index) {
+    editingProductImages.splice(index, 1);
+    renderAdminImagePreviews();
+  }
+
   document.getElementById('prodImageInput').addEventListener('change', e => {
-    const file = e.target.files && e.target.files[0];
-    const preview = document.getElementById('prodImagePreview');
-    if (!file) return;
-    preview.src = URL.createObjectURL(file);
-    preview.style.display = 'block';
+    selectedProductImageFiles = Array.from(e.target.files || []);
+    renderAdminImagePreviews();
   });
 
+  const PRODUCT_SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL'];
+
+  function renderSizeStockInputs(stockBySize = {}) {
+    const wrap = document.getElementById('sizeStockInputs');
+    if (!wrap) return;
+    wrap.innerHTML = PRODUCT_SIZES.map(size => `
+      <div>
+        <label style="font-size:12px">${size}</label>
+        <input type="number" min="0" step="1" data-stock-size="${size}"
+          value="${Math.max(0, Number(stockBySize[size]) || 0)}"
+          style="width:100%;padding:9px 6px"/>
+      </div>
+    `).join('');
+    updateStockEditorVisibility();
+  }
+
+  function updateStockEditorVisibility() {
+    const enabled = document.getElementById('prodStockEnabled').checked;
+    const hasSize = document.getElementById('prodHasSize').checked;
+    document.getElementById('globalStockField').style.display = enabled && !hasSize ? 'block' : 'none';
+    document.getElementById('sizeStockEditor').style.display = enabled && hasSize ? 'block' : 'none';
+  }
+
+  function readSizeStockInputs() {
+    const result = {};
+    document.querySelectorAll('[data-stock-size]').forEach(input => {
+      const value = Number(input.value);
+      result[input.dataset.stockSize] = value;
+    });
+    return result;
+  }
+
+  document.getElementById('prodStockEnabled').addEventListener('change', updateStockEditorVisibility);
+  document.getElementById('prodHasSize').addEventListener('change', updateStockEditorVisibility);
+
   function openProductModal(prodId = '') {
-    const preview = document.getElementById('prodImagePreview');
     document.getElementById('prodImageInput').value = '';
+    selectedProductImageFiles = [];
+    editingProductImages = [];
     if (!prodId) {
       document.getElementById('prodModalTitle').textContent = '➕ Thêm Mặt Hàng Mới';
       document.getElementById('prodId').value = '';
@@ -1433,8 +1516,9 @@ tbody td {
       document.getElementById('prodHasSize').checked = true;
       document.getElementById('prodHasJerseyNumber').checked = false;
       document.getElementById('prodActive').checked = true;
-      preview.style.display = 'none';
-      preview.removeAttribute('src');
+      document.getElementById('prodStockEnabled').checked = false;
+      document.getElementById('prodStock').value = 0;
+      renderSizeStockInputs({});
     } else {
       const p = allProducts.find(x => x.id === prodId);
       if (!p) return;
@@ -1447,13 +1531,13 @@ tbody td {
       document.getElementById('prodHasSize').checked = Boolean(p.hasSize);
       document.getElementById('prodHasJerseyNumber').checked = Boolean(p.hasJerseyNumber);
       document.getElementById('prodActive').checked = p.active !== false;
-      if (p.imageBase64) {
-        preview.src = p.imageBase64;
-        preview.style.display = 'block';
-      } else {
-        preview.style.display = 'none';
-      }
+      document.getElementById('prodStockEnabled').checked = Boolean(p.stockEnabled);
+      document.getElementById('prodStock').value = Math.max(0, Number(p.stock) || 0);
+      renderSizeStockInputs(p.stockBySize || {});
+      editingProductImages = Array.isArray(p.imageUrls) && p.imageUrls.length ? [...p.imageUrls] : (p.imageBase64 ? [p.imageBase64] : []);
     }
+    updateStockEditorVisibility();
+    renderAdminImagePreviews();
     document.getElementById('productModal').classList.add('open');
   }
 
@@ -1466,30 +1550,48 @@ tbody td {
     const hasSize = document.getElementById('prodHasSize').checked;
     const hasJerseyNumber = document.getElementById('prodHasJerseyNumber').checked;
     const active = document.getElementById('prodActive').checked;
-    const fileInput = document.getElementById('prodImageInput');
-    const file = fileInput.files && fileInput.files[0];
+    const stockEnabled = document.getElementById('prodStockEnabled').checked;
+    const stock = Number(document.getElementById('prodStock').value);
+    const stockBySize = readSizeStockInputs();
+    const files = selectedProductImageFiles;
 
     if (!name) { showToast('Vui lòng nhập tên mặt hàng.', true); return; }
     if (!Number.isFinite(price) || price < 0) { showToast('Giá bán không hợp lệ.', true); return; }
-    if (!id && !file) { showToast('Vui lòng chọn hình ảnh cho sản phẩm mới.', true); return; }
+    if (!hasSize && (!Number.isInteger(stock) || stock < 0)) { showToast('Tồn kho phải là số nguyên không âm.', true); return; }
+    if (hasSize && Object.values(stockBySize).some(v => !Number.isInteger(v) || v < 0)) { showToast('Tồn kho từng size phải là số nguyên không âm.', true); return; }
+    if (!id && !files.length) { showToast('Vui lòng chọn ít nhất một hình ảnh.', true); return; }
+    if (editingProductImages.length + files.length > 10) { showToast('Mỗi sản phẩm tối đa 10 hình ảnh.', true); return; }
+    if (!editingProductImages.length && !files.length) { showToast('Sản phẩm cần ít nhất một hình ảnh.', true); return; }
 
     const btn = document.getElementById('saveProdBtn');
     btn.disabled = true;
     try {
+      const productRef = id ? db.collection('products').doc(id) : db.collection('products').doc();
+      const uploadedUrls = [];
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        if (!file.type.startsWith('image/')) throw new Error('File được chọn không phải hình ảnh.');
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const imageRef = storage.ref(`product-images/${productRef.id}/${Date.now()}_${i}_${safeName}`);
+        const snapshot = await imageRef.put(file, { contentType: file.type });
+        uploadedUrls.push(await snapshot.ref.getDownloadURL());
+      }
+      const imageUrls = [...editingProductImages, ...uploadedUrls];
       const payload = {
         name, price, sortOrder, description,
         hasSize, hasJerseyNumber, active,
+        stockEnabled, stock: hasSize ? Object.values(stockBySize).reduce((a, b) => a + b, 0) : stock,
+        stockBySize: hasSize ? stockBySize : {},
+        imageUrls,
+        imageBase64: imageUrls[0] || '',
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
       };
-      if (file) {
-        payload.imageBase64 = await imageFileToDataUrl(file);
-      }
       if (id) {
-        await db.collection('products').doc(id).update(payload);
-        showToast('💾 Đã cập nhật mặt hàng!');
+        await productRef.update(payload);
+        showToast('💾 Đã cập nhật mặt hàng và thư viện ảnh!');
       } else {
         payload.createdAt = firebase.firestore.FieldValue.serverTimestamp();
-        await db.collection('products').add(payload);
+        await productRef.set(payload);
         showToast('🎉 Đã thêm mặt hàng mới!');
       }
       closeModal();
