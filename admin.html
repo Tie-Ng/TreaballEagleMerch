@@ -1048,6 +1048,11 @@ tbody td {
         <option value="paid">✅ Đã đóng tiền</option>
         <option value="unpaid">⏳ Chưa đóng</option>
       </select>
+      <select id="filterPaymentMethod" onchange="applyFilters()">
+        <option value="">Tất cả hình thức TT</option>
+        <option value="transfer">🏦 Chuyển khoản</option>
+        <option value="cash">💵 Tiền mặt (COD)</option>
+      </select>
       <select id="filterProduct" onchange="applyFilters()">
         <option value="">Tất cả mặt hàng</option>
       </select>
@@ -1074,7 +1079,8 @@ tbody td {
             <th>Số Áo</th>
             <th>SL</th>
             <th>Ghi Chú</th>
-            <th>Chứng Từ CK</th>
+            <th>Thanh Toán</th>
+            <th>Chứng Từ</th>
             <th>Trạng Thái</th>
             <th>Tổng Tiền</th>
             <th>Ngày Đặt</th>
@@ -1082,7 +1088,7 @@ tbody td {
           </tr>
         </thead>
         <tbody id="tableBody">
-          <tr><td colspan="13"><div class="connecting"><span class="spinner"></span>Đang kết nối Firebase...</div></td></tr>
+          <tr><td colspan="14"><div class="connecting"><span class="spinner"></span>Đang kết nối Firebase...</div></td></tr>
         </tbody>
       </table>
     </div>
@@ -1097,9 +1103,16 @@ tbody td {
       <div style="flex:1;min-width:240px">
         <h3 style="font-size:16px;color:var(--orange3);margin-bottom:6px">💳 Mã QR Chuyển Khoản Cửa Hàng</h3>
         <p style="font-size:12.5px;color:var(--gray);margin-bottom:12px">Mã QR này sẽ hiển thị chung cho tất cả đơn hàng trên trang mua hàng.</p>
-        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+        <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px">
           <input type="file" id="uploadQrInput" accept="image/png,image/jpeg,image/webp" style="color:var(--gray);font-size:12px"/>
           <button class="btn btn-orange" id="saveQrBtn" onclick="saveQrSetting()">💾 Cập Nhật QR</button>
+        </div>
+        <div style="border-top:1px solid var(--border);padding-top:12px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between">
+          <label class="check-row" style="margin:0">
+            <input type="checkbox" id="allowCashPayment" checked onchange="saveCashSetting()"/>
+            <span>💵 Cho phép khách hàng thanh toán bằng tiền mặt khi nhận hàng (COD)</span>
+          </label>
+          <span id="cashSettingStatus" style="font-size:12px;color:#81c784;font-weight:600">Đang bật thanh toán tiền mặt</span>
         </div>
       </div>
     </div>
@@ -1137,10 +1150,10 @@ tbody td {
     <label>Mô tả ngắn</label>
     <textarea id="prodDesc" rows="2" placeholder="Chất liệu, form dáng, thông tin nổi bật..."></textarea>
 
-    <label>Hình ảnh sản phẩm * (có thể chọn nhiều ảnh)</label>
+    <label>Hình ảnh sản phẩm * (tối đa 5 ảnh)</label>
     <input type="file" id="prodImageInput" accept="image/png,image/jpeg,image/webp" multiple/>
-    <div id="prodImagePreviewList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(90px,1fr));gap:8px;margin-bottom:14px"></div>
-    <p style="font-size:11px;color:var(--gray);margin:-6px 0 14px">Ảnh đầu tiên sẽ là ảnh đại diện. Khách có thể bấm vào ảnh để xem toàn bộ thư viện.</p>
+    <div id="prodImagePreviewList" style="display:grid;grid-template-columns:repeat(auto-fill, minmax(92px, 1fr));gap:8px;margin-bottom:14px"></div>
+    <p style="font-size:11px;color:var(--gray);margin:-6px 0 14px">Có thể chọn nhiều ảnh (tối đa 5 ảnh). Ảnh đầu tiên là ảnh đại diện. Bạn có thể xoá từng ảnh hoặc thêm ảnh mới khi sửa.</p>
 
     <div>
       <label>Quản lý tồn kho</label>
@@ -1323,6 +1336,14 @@ tbody td {
         img.style.display = 'none';
         empty.style.display = 'block';
       }
+      const cashEnabled = data.allowCashPayment !== false;
+      const cashCb = document.getElementById('allowCashPayment');
+      const cashStatus = document.getElementById('cashSettingStatus');
+      if (cashCb) cashCb.checked = cashEnabled;
+      if (cashStatus) {
+        cashStatus.textContent = cashEnabled ? 'Đang bật thanh toán tiền mặt' : 'Đang tắt thanh toán tiền mặt';
+        cashStatus.style.color = cashEnabled ? '#81c784' : '#ef9a9a';
+      }
     });
 
     unsubProducts = db.collection('products').orderBy('sortOrder', 'asc').onSnapshot(snap => {
@@ -1372,6 +1393,56 @@ tbody td {
     return result;
   }
 
+  async function productImageFileToDataUrl(file, maxDim = 760, maxBytes = 160 * 1024) {
+    if (!file.type || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      throw new Error('Ảnh không đúng định dạng. Chỉ hỗ trợ JPG, PNG hoặc WEBP.');
+    }
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error('Không đọc được file ảnh.'));
+      reader.readAsDataURL(file);
+    });
+    const img = await new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error('File ảnh không hợp lệ.'));
+      image.src = dataUrl;
+    });
+    let currentMaxDim = maxDim;
+    let compressed = '';
+    for (const q of [0.72, 0.58, 0.45]) {
+      const scale = Math.min(1, currentMaxDim / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      compressed = canvas.toDataURL('image/jpeg', q);
+      if (compressed.length <= maxBytes) break;
+      currentMaxDim = Math.round(currentMaxDim * 0.82);
+    }
+    if (compressed.length > 220 * 1024) {
+      throw new Error(`Ảnh "${file.name}" sau khi nén vẫn quá lớn. Hãy chọn ảnh nhẹ hơn.`);
+    }
+    return compressed;
+  }
+
+  async function saveCashSetting() {
+    const allowCashPayment = document.getElementById('allowCashPayment').checked;
+    try {
+      await db.collection('settings').doc('storefront').set({
+        allowCashPayment,
+        updatedAt: firebase.firestore.FieldValue.serverTimestamp()
+      }, { merge: true });
+      showToast(allowCashPayment ? '💵 Đã bật thanh toán tiền mặt!' : '🚫 Đã tắt thanh toán tiền mặt.');
+    } catch (e) {
+      showToast('❌ Lỗi cập nhật cài đặt: ' + e.message, true);
+    }
+  }
+
   async function saveQrSetting() {
     const input = document.getElementById('uploadQrInput');
     const file = input.files && input.files[0];
@@ -1403,7 +1474,12 @@ tbody td {
     grid.innerHTML = allProducts.map(p => `
       <div class="prod-card">
         <div class="prod-img-wrap">
-          ${(p.imageUrls && p.imageUrls.length ? p.imageUrls[0] : p.imageBase64) ? `<img src="${(p.imageUrls && p.imageUrls.length ? p.imageUrls[0] : p.imageBase64)}" alt="${esc(p.name)}"/>` : `<span style="color:#4a5568;font-size:13px">Chưa có ảnh</span>`}
+          ${(() => {
+            const imgs = Array.isArray(p.imageUrls) && p.imageUrls.length ? p.imageUrls : (p.imageBase64 ? [p.imageBase64] : []);
+            return imgs.length
+              ? `<img src="${imgs[0]}" alt="${esc(p.name)}"/>${imgs.length > 1 ? `<span style="position:absolute;bottom:8px;left:8px;background:rgba(11,15,30,.85);border:1px solid var(--border);color:var(--orange3);font-size:11px;font-weight:700;padding:2px 8px;border-radius:12px">🖼️ ${imgs.length} ảnh</span>` : ''}`
+              : `<span style="color:#4a5568;font-size:13px">Chưa có ảnh</span>`;
+          })()}
           <span class="prod-status ${p.active !== false ? 'active' : 'hidden'}">${p.active !== false ? 'Đang bán' : 'Đang ẩn'}</span>
         </div>
         <div class="prod-body">
@@ -1440,21 +1516,33 @@ tbody td {
 
   let editingProductImages = [];
   let selectedProductImageFiles = [];
+  const MAX_PRODUCT_IMAGES = 5;
 
   function renderAdminImagePreviews() {
     const wrap = document.getElementById('prodImagePreviewList');
-    const existing = editingProductImages.map((src, index) => `
+    const existingCards = editingProductImages.map((src, idx) => `
       <div style="position:relative;background:#0b0f1e;border:1px solid var(--border);border-radius:9px;padding:4px">
-        <img src="${src}" style="width:100%;height:88px;object-fit:contain" alt="Ảnh sản phẩm ${index+1}"/>
-        <button type="button" onclick="removeExistingProductImage(${index})" style="position:absolute;top:3px;right:3px;border:0;border-radius:50%;background:#c62828;color:white;width:22px;height:22px;cursor:pointer">×</button>
-        <div style="font-size:10px;color:var(--gray);text-align:center">Ảnh ${index+1}${index===0?' · Đại diện':''}</div>
-      </div>`).join('');
-    const fresh = selectedProductImageFiles.map((file, index) => `
-      <div style="background:#0b0f1e;border:1px solid var(--blue2);border-radius:9px;padding:4px">
-        <img src="${URL.createObjectURL(file)}" style="width:100%;height:88px;object-fit:contain" alt="Ảnh mới ${index+1}"/>
-        <div style="font-size:10px;color:var(--blue3);text-align:center">Ảnh mới ${index+1}</div>
-      </div>`).join('');
-    wrap.innerHTML = existing + fresh || '<div style="font-size:12px;color:var(--gray)">Chưa có ảnh. Hãy chọn ít nhất một ảnh.</div>';
+        <img src="${src}" style="width:100%;height:78px;object-fit:contain" alt="Ảnh ${idx + 1}"/>
+        <button type="button" onclick="removeExistingProductImage(${idx})" title="Xoá ảnh này"
+          style="position:absolute;top:4px;right:4px;width:20px;height:20px;border-radius:50%;border:none;background:rgba(198,40,40,.9);color:#fff;font-size:11px;font-weight:700;cursor:pointer;line-height:1">×</button>
+        <div style="font-size:10px;color:var(--gray);text-align:center">${idx === 0 ? 'Ảnh chính' : `Ảnh #${idx + 1}`}</div>
+      </div>
+    `);
+    const freshCards = selectedProductImageFiles.map((file, idx) => {
+      const totalIdx = editingProductImages.length + idx;
+      return `
+        <div style="position:relative;background:#0b0f1e;border:1px solid var(--orange2);border-radius:9px;padding:4px">
+          <img src="${URL.createObjectURL(file)}" style="width:100%;height:78px;object-fit:contain" alt="Ảnh mới ${idx + 1}"/>
+          <button type="button" onclick="removeSelectedProductFile(${idx})" title="Bỏ ảnh này"
+            style="position:absolute;top:4px;right:4px;width:20px;height:20px;border-radius:50%;border:none;background:rgba(198,40,40,.9);color:#fff;font-size:11px;font-weight:700;cursor:pointer;line-height:1">×</button>
+          <div style="font-size:10px;color:var(--orange3);text-align:center">${totalIdx === 0 ? 'Ảnh chính (mới)' : 'Ảnh mới'}</div>
+        </div>
+      `;
+    });
+    const allCards = [...existingCards, ...freshCards];
+    wrap.innerHTML = allCards.length
+      ? allCards.join('')
+      : '<div style="grid-column:1/-1;font-size:12px;color:var(--gray)">Chưa có ảnh. Hãy chọn tối thiểu 1 ảnh (tối đa 5 ảnh).</div>';
   }
 
   function removeExistingProductImage(index) {
@@ -1462,8 +1550,19 @@ tbody td {
     renderAdminImagePreviews();
   }
 
+  function removeSelectedProductFile(index) {
+    selectedProductImageFiles.splice(index, 1);
+    renderAdminImagePreviews();
+  }
+
   document.getElementById('prodImageInput').addEventListener('change', e => {
-    selectedProductImageFiles = Array.from(e.target.files || []);
+    const incoming = Array.from(e.target.files || []);
+    const remainingSlots = Math.max(0, MAX_PRODUCT_IMAGES - editingProductImages.length - selectedProductImageFiles.length);
+    if (incoming.length > remainingSlots) {
+      showToast(`⚠️ Chỉ lưu tối đa ${MAX_PRODUCT_IMAGES} ảnh mỗi sản phẩm.`, true);
+    }
+    selectedProductImageFiles.push(...incoming.slice(0, remainingSlots));
+    e.target.value = '';
     renderAdminImagePreviews();
   });
 
@@ -1534,7 +1633,9 @@ tbody td {
       document.getElementById('prodStockEnabled').checked = Boolean(p.stockEnabled);
       document.getElementById('prodStock').value = Math.max(0, Number(p.stock) || 0);
       renderSizeStockInputs(p.stockBySize || {});
-      editingProductImages = Array.isArray(p.imageUrls) && p.imageUrls.length ? [...p.imageUrls] : (p.imageBase64 ? [p.imageBase64] : []);
+      editingProductImages = Array.isArray(p.imageUrls) && p.imageUrls.length
+        ? [...p.imageUrls]
+        : (p.imageBase64 ? [p.imageBase64] : []);
     }
     updateStockEditorVisibility();
     renderAdminImagePreviews();
@@ -1559,39 +1660,39 @@ tbody td {
     if (!Number.isFinite(price) || price < 0) { showToast('Giá bán không hợp lệ.', true); return; }
     if (!hasSize && (!Number.isInteger(stock) || stock < 0)) { showToast('Tồn kho phải là số nguyên không âm.', true); return; }
     if (hasSize && Object.values(stockBySize).some(v => !Number.isInteger(v) || v < 0)) { showToast('Tồn kho từng size phải là số nguyên không âm.', true); return; }
-    if (!id && !files.length) { showToast('Vui lòng chọn ít nhất một hình ảnh.', true); return; }
-    if (editingProductImages.length + files.length > 10) { showToast('Mỗi sản phẩm tối đa 10 hình ảnh.', true); return; }
-    if (!editingProductImages.length && !files.length) { showToast('Sản phẩm cần ít nhất một hình ảnh.', true); return; }
+    const totalImagesCount = editingProductImages.length + files.length;
+    if (totalImagesCount === 0) { showToast('Vui lòng chọn ít nhất 1 hình ảnh cho sản phẩm.', true); return; }
+    if (totalImagesCount > MAX_PRODUCT_IMAGES) { showToast(`Chỉ được phép tối đa ${MAX_PRODUCT_IMAGES} ảnh mỗi sản phẩm.`, true); return; }
 
     const btn = document.getElementById('saveProdBtn');
     btn.disabled = true;
     try {
-      const productRef = id ? db.collection('products').doc(id) : db.collection('products').doc();
-      const uploadedUrls = [];
-      for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        if (!file.type.startsWith('image/')) throw new Error('File được chọn không phải hình ảnh.');
-        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const imageRef = storage.ref(`product-images/${productRef.id}/${Date.now()}_${i}_${safeName}`);
-        const snapshot = await imageRef.put(file, { contentType: file.type });
-        uploadedUrls.push(await snapshot.ref.getDownloadURL());
+      const compressedNewImages = [];
+      for (const file of files) {
+        compressedNewImages.push(await productImageFileToDataUrl(file));
       }
-      const imageUrls = [...editingProductImages, ...uploadedUrls];
+      const allProductImages = [...editingProductImages, ...compressedNewImages];
+      const totalPayloadBytes = allProductImages.reduce((sum, item) => sum + item.length, 0);
+      if (totalPayloadBytes > 880 * 1024) {
+        throw new Error('Tổng dung lượng các ảnh vượt mức cho phép của Firestore. Vui lòng giảm số lượng ảnh hoặc chọn ảnh nhẹ hơn.');
+      }
       const payload = {
         name, price, sortOrder, description,
         hasSize, hasJerseyNumber, active,
         stockEnabled, stock: hasSize ? Object.values(stockBySize).reduce((a, b) => a + b, 0) : stock,
         stockBySize: hasSize ? stockBySize : {},
-        imageUrls,
-        imageBase64: imageUrls[0] || '',
+        imageUrls: allProductImages,
+        imageBase64: allProductImages[0] || '',
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
       };
       if (id) {
-        await productRef.update(payload);
-        showToast('💾 Đã cập nhật mặt hàng và thư viện ảnh!');
+        // Sửa sản phẩm: dùng đúng document ID hiện có.
+        await db.collection('products').doc(id).update(payload);
+        showToast('💾 Đã cập nhật mặt hàng!');
       } else {
+        // Tạo sản phẩm mới: để Firestore tự tạo document ID.
         payload.createdAt = firebase.firestore.FieldValue.serverTimestamp();
-        await productRef.set(payload);
+        await db.collection('products').add(payload);
         showToast('🎉 Đã thêm mặt hàng mới!');
       }
       closeModal();
@@ -1626,6 +1727,7 @@ tbody td {
   function applyFilters() {
     const search = document.getElementById('searchBox').value.toLowerCase();
     const fPaid  = document.getElementById('filterPaid').value;
+    const fMethod = document.getElementById('filterPaymentMethod').value;
     const fProd  = document.getElementById('filterProduct').value;
     const fSize  = document.getElementById('filterSize').value;
 
@@ -1639,9 +1741,11 @@ tbody td {
         prodTitle.includes(search) ||
         String(o.jerseyNumber ?? '').includes(search);
       const mp = !fPaid || (fPaid === 'paid' ? o.paid : !o.paid);
+      const orderMethod = o.paymentMethod === 'cash' ? 'cash' : 'transfer';
+      const mm = !fMethod || orderMethod === fMethod;
       const mprod = !fProd || (o.productId === fProd || o.shirtType === fProd || (hasMulti && o.items.some(i => i.productId === fProd)));
       const mz = !fSize || allSizes.includes(fSize);
-      return ms && mp && mprod && mz;
+      return ms && mp && mm && mprod && mz;
     });
 
     renderTable(list);
@@ -1702,7 +1806,7 @@ tbody td {
  function renderTable(list) {
     const tbody = document.getElementById('tableBody');
     if (!list.length) {
-      tbody.innerHTML = `<tr><td colspan="13"><div class="empty-state"><div class="icon">📭</div><p>Không có đơn hàng nào</p></div></td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="14"><div class="empty-state"><div class="icon">📭</div><p>Không có đơn hàng nào</p></div></td></tr>`;
       return;
     }
 
@@ -1756,9 +1860,10 @@ tbody td {
           <td>${numCell}</td>
           <td><strong style="color:var(--orange3);font-size:14px">${o.qty || 1}</strong></td>
           <td>${noteCell}</td>
+          <td><span class="item-pill">${o.paymentMethod === 'cash' ? '💵 Tiền mặt (COD)' : '🏦 Chuyển khoản'}</span></td>
           <td>${o.paymentProofUrl
             ? `<button type="button" class="btn-sm btn-sm-blue" onclick='viewProofImage(${JSON.stringify(o.paymentProofUrl)})'>🖼️ Xem ảnh</button>`
-            : `<span class="muted-dash">Chưa có</span>`}</td>
+            : `<span class="muted-dash">${o.paymentMethod === 'cash' ? 'Không cần' : 'Chưa có'}</span>`}</td>
           <td><span class="badge ${o.paid ? 'badge-paid' : 'badge-unpaid'}">${o.paid ? '✅ Đã thu' : '⏳ Chưa thu'}</span></td>
           <td class="paid-amount" style="white-space:nowrap">${amount.toLocaleString('vi-VN')} ₫</td>
           <td style="font-size:11.5px;color:#78909c;white-space:nowrap">${esc(dateStr(o))}</td>
@@ -1783,7 +1888,7 @@ tbody td {
 
   async function togglePaid(docId) {
     try {
-      await db.collection('orders').doc(docId).update({ paid: false, paidAmount: 0 });
+      await db.collection('orders').doc(docId).update({ paid: false, paidAmount: 0, paymentStatus: 'unpaid' });
       showToast('↩ Đã chuyển về chưa thanh toán');
     } catch (e) { showToast('❌ Lỗi: ' + e.message, true); }
   }
@@ -1800,7 +1905,7 @@ tbody td {
     const docId  = document.getElementById('payId').value;
     const amount = parseFloat(document.getElementById('payAmount').value) || 0;
     try {
-      await db.collection('orders').doc(docId).update({ paid: true, paidAmount: amount });
+      await db.collection('orders').doc(docId).update({ paid: true, paidAmount: amount, paymentStatus: 'paid', paidAt: firebase.firestore.FieldValue.serverTimestamp() });
       closeModal();
       showToast('✅ Đã xác nhận thanh toán!');
     } catch (e) { showToast('❌ Lỗi: ' + e.message, true); }
@@ -1951,6 +2056,8 @@ function buildDetailedExportRows(onlyPaid = true) {
       'SL Món',
       'Tên In / Ghi Chú Món',
       'Ghi Chú Chung',
+      'Hình Thức Thanh Toán',
+      'Trạng Thái',
       'Ngày Đặt'
     ];
 
@@ -1962,6 +2069,8 @@ function buildDetailedExportRows(onlyPaid = true) {
       const createdAt = o.registeredAt?.toDate
         ? o.registeredAt.toDate().toLocaleString('vi-VN')
         : (o.registeredAtStr || '');
+      const payMethodLabel = o.paymentMethod === 'cash' ? 'Tiền mặt (COD)' : 'Chuyển khoản';
+      const payStatusLabel = o.paid ? 'Đã thu' : 'Chưa thu';
       const hasMultiItems = Array.isArray(o.items) && o.items.length > 0;
 
       if (hasMultiItems) {
@@ -1979,6 +2088,8 @@ function buildDetailedExportRows(onlyPaid = true) {
             Number(it.qty) || 1,
             it.note || '',
             o.note || '',
+            payMethodLabel,
+            payStatusLabel,
             createdAt
           ]);
         });
@@ -1996,6 +2107,8 @@ function buildDetailedExportRows(onlyPaid = true) {
           Number(o.qty) || 1,
           o.note || '',
           '',
+          payMethodLabel,
+          payStatusLabel,
           createdAt
         ]);
       }
