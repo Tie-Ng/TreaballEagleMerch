@@ -1705,10 +1705,14 @@ tbody td {
   }
 
   async function deleteProduct(prodId, prodName) {
-    if (!confirm(`Xác nhận xoá mặt hàng "${prodName}"? (Các đơn hàng cũ vẫn được giữ nguyên)`)) return;
+    if (!confirm(`Xác nhận xoá mặt hàng "${prodName}"? (Các đơn hàng cũ vẫn được giữ nguyên và số áo của mặt hàng này sẽ được mở lại)`)) return;
     try {
-      await db.collection('products').doc(prodId).delete();
-      showToast('🗑 Đã xoá mặt hàng.', true);
+      const resSnap = await db.collection('jerseyReservations').where('productId', '==', prodId).get();
+      const batch = db.batch();
+      batch.delete(db.collection('products').doc(prodId));
+      resSnap.forEach(doc => batch.delete(doc.ref));
+      await batch.commit();
+      showToast('🗑 Đã xoá mặt hàng và giải phóng số áo đã giữ.', true);
     } catch (e) {
       showToast('❌ Lỗi xoá: ' + e.message, true);
     }

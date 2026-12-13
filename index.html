@@ -770,15 +770,45 @@
 
   async function checkJerseyDuplicate(jerseyNum, productId) {
     if (jerseyNum === null || !productId) return null;
-    const resSnap = await db.collection('jerseyReservations').doc(reservationId(productId, jerseyNum)).get();
-    if (resSnap.exists) {
-      return `Số #${jerseyNum} của sản phẩm này đã có người đặt.`;
+    const prodSnap = await db.collection('products').doc(productId).get();
+    if (!prodSnap.exists || prodSnap.data()?.active === false) {
+      return null;
     }
+
+    const resRef = db.collection('jerseyReservations').doc(reservationId(productId, jerseyNum));
+    const resSnap = await resRef.get();
+    if (resSnap.exists) {
+      const linkedOrderId = resSnap.data()?.orderId;
+      if (!linkedOrderId) {
+        await resRef.delete().catch(() => {});
+      } else {
+        const orderSnap = await db.collection('orders').doc(linkedOrderId).get();
+        if (orderSnap.exists) {
+          return `Số #${jerseyNum} của sản phẩm này đã có người đặt.`;
+        }
+        // Đơn gốc đã bị xoá nhưng bản ghi giữ số còn sót lại -> tự dọn dẹp
+        await resRef.delete().catch(() => {});
+      }
+    }
+
     const snap = await db.collection('orders')
       .where('productId', '==', productId)
       .where('jerseyNumber', '==', jerseyNum)
       .limit(1).get();
-    return !snap.empty ? `Số #${jerseyNum} của sản phẩm này đã có người đặt.` : null;
+    if (!snap.empty) {
+      return `Số #${jerseyNum} của sản phẩm này đã có người đặt.`;
+    }
+
+    const recentOrders = await db.collection('orders')
+      .orderBy('registeredAt', 'desc')
+      .limit(100)
+      .get();
+    const takenInItems = recentOrders.docs.some(d => {
+      const data = d.data() || {};
+      if (!Array.isArray(data.items)) return false;
+      return data.items.some(it => it.productId === productId && Number(it.jerseyNumber) === Number(jerseyNum));
+    });
+    return takenInItems ? `Số #${jerseyNum} của sản phẩm này đã có người đặt.` : null;
   }
 
   async function validateJerseyNumberLive() {
